@@ -16,8 +16,10 @@ jobs:
       - name: Test
         working-directory: engine
         run: cargo test --release --workspace --locked
-      - name: Extension script syntax
-        run: node --check gnome-extension/voicio@derpx06.github.io/extension.js
+      - name: Extension script syntax and menu test
+        run: |
+          node --check gnome-extension/voicio@derpx06.github.io/extension.js
+          node --test engine/scripts/extension-harness/menu.test.mjs
 
   # Windows and macOS are experimental: CI proves they compile, nothing more.
   desktop-cross:
@@ -42,8 +44,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Core tests (pure Kotlin)
-        run: ./gradlew :core:test --no-daemon --max-workers=2
+      - name: Core tests (pure Kotlin) and the app's Robolectric UI tests
+        run: ./gradlew :core:test :app:testDebugUnitTest --no-daemon --max-workers=2
 
   chrome-extension:
     runs-on: ubuntu-24.04

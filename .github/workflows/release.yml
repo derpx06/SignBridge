@@ -1,0 +1,96 @@
+name: Release
+# A tag like v0.9.1 builds every artifact that needs no signing certificate and attaches it to a draft GitHub Release.
+# Signed Windows/macOS installers and a signed Android bundle come later (certificates); the Android job signs only
+# when the VOICIO_KEYSTORE_* secrets exist.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libx11-dev libxdo-dev libdbus-1-dev libfontconfig1-dev cmake pkg-config
+      - run: cd engine && cargo test --release --workspace --locked
+      - run: bash engine/scripts/package-release.sh
+      - name: GNOME extension zip (extensions.gnome.org)
+        run: cd gnome-extension/voicio@derpx06.github.io && zip -qr "$GITHUB_WORKSPACE/dist/voicio-gnome-extension.zip" . -x 'schemas/gschemas.compiled'
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "dist/*.tar.gz*\ndist/voicio-gnome-extension.zip" }
+
+  # Unsigned builds for testers; Windows SmartScreen and macOS Gatekeeper will warn until they are signed.
+  desktop-unsigned:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - run: cd engine && cargo build --release --locked -p voicio -p voicio-engine
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p out && cd engine/target/release
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "$GITHUB_WORKSPACE/out/voicio-unsigned-windows-x64.zip" voicio.exe voicio-engine.exe *.dll
+          else zip -q "$GITHUB_WORKSPACE/out/voicio-unsigned-macos-$(uname -m).zip" voicio voicio-engine *.dylib 2>/dev/null || zip -q "$GITHUB_WORKSPACE/out/voicio-unsigned-macos-$(uname -m).zip" voicio voicio-engine; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "desktop-${{ matrix.os }}", path: out/* }
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: scripts/fetch-sherpa-android.sh
+      - name: Keystore (only when the secrets exist)
+        env: { KS: "${{ secrets.VOICIO_KEYSTORE_B64 }}" }
+        if: env.KS != ''
+        run: echo "$KS" | base64 -d > "$RUNNER_TEMP/voicio.jks" && echo "VOICIO_KEYSTORE=$RUNNER_TEMP/voicio.jks" >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon --max-workers=2 :core:test :app:testDebugUnitTest :app:bundleRelease :app:assembleRelease
+        env:
+          VOICIO_KEYSTORE_PASSWORD: ${{ secrets.VOICIO_KEYSTORE_PASSWORD }}
+          VOICIO_KEY_ALIAS: ${{ secrets.VOICIO_KEY_ALIAS }}
+          VOICIO_KEY_PASSWORD: ${{ secrets.VOICIO_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "app/build/outputs/bundle/release/*.aab\napp/build/outputs/apk/release/*.apk" }
+
+  chrome:
+    runs-on: ubuntu-24.04
+    defaults:
+      run: { working-directory: extension }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: extension/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile && pnpm typecheck && pnpm test
+      - run: pnpm --filter @voicio/chrome zip
+      - uses: actions/upload-artifact@v4
+        with: { name: chrome, path: extension/apps/chrome/voicio-chrome-*.zip }
+
+  publish:
+    needs: [linux, android, chrome, desktop-unsigned]
+    if: always() && needs.linux.result == 'success' && needs.android.result == 'success' && needs.chrome.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, merge-multiple: true }
+      - run: cd artifacts && sha256sum * > SHA256SUMS && ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: artifacts/*

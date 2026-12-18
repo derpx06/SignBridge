@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Settings } from "@voicio/core";
+import { meetingMarkdown, type Meeting, type Settings } from "@voicio/core";
 import { Button, Card, Chip, Icon, IconButton, Segmented, Switch, comb, hexPath } from "@voicio/ui";
 import { Pill, PILL_THEMES, contrast, customPalette, hexRgb, resolvePalette, type PillPalette, type PillState, type PillThemeId } from "@voicio/ui/pill";
 import { applyRetention, clearHistory, deleteEntry, getHistory, type HistoryEntry } from "../shared/history";
+import { deleteMeeting, getMeetings } from "../shared/meetings";
+import { MeetingCard, fmtTime } from "../shared/widgets";
 
 type P = { settings: Settings; set: (p: Partial<Settings>) => void };
 const systemDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
@@ -195,6 +197,50 @@ export function HistorySection({ settings, set }: P) {
       {list.length > 0 && <div style={{ marginTop: 12 }}><Button kind="danger" icon="trash" onClick={() => void clearHistory()}>Delete all history</Button></div>}
       <p className="p-hint" style={{ marginTop: 12 }}>Tip: right after a dictation the pill shows Undo, and Ctrl+Z in the field also takes it back.</p>
       <Chip kind="line">Stored in this browser only</Chip>
+    </>
+  );
+}
+
+/** Saved meeting notes, newest first: read, copy, download as Markdown (same layout as the desktop app's notes) or delete. */
+export function MeetingsSection() {
+  const [list, setList] = useState<Meeting[]>([]);
+  const [open, setOpen] = useState("");
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    const read = () => void getMeetings().then(setList);
+    read();
+    const fn = (c: Record<string, unknown>, a: string) => { if (a === "local" && c.meetings) read(); };
+    chrome.storage.onChanged.addListener(fn as never);
+    return () => chrome.storage.onChanged.removeListener(fn as never);
+  }, []);
+  const download = (m: Meeting) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([meetingMarkdown(m)], { type: "text/markdown" }));
+    a.download = `${m.title.replace(/^Meeting notes, /, "meeting-").replace(/[: ]/g, "-")}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  return (
+    <>
+      <MeetingCard micOnly />
+      <div style={{ height: 14 }} />
+      {list.length === 0 && <Card><div className="p-hint" style={{ textAlign: "center", padding: 14 }}>No meeting notes yet. Open the call in a tab, then press Start in the Voicio popup's Meeting tab.</div></Card>}
+      {list.length > 0 && (
+        <Card style={{ padding: 4 }}>
+          {list.map((m) => (
+            <div key={m.id} className="v-row" style={{ alignItems: "flex-start", padding: "10px 12px", gap: 12, flexWrap: "wrap" }}>
+              <button className="p-link" style={{ flex: 1, minWidth: 0, textAlign: "left", textDecoration: "none", color: "var(--tx)" }} aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? "" : m.id)}>
+                <div className="p-label">{m.title.replace(/^Meeting notes, /, "Meeting, ")}</div>
+                <div className="p-hint">{fmtTime(m.secs)} · {[...new Set(m.lines.map((l) => l.who))].join(", ")} · {m.lines.length} {m.lines.length === 1 ? "line" : "lines"}</div>
+              </button>
+              <Button icon={copied === m.id ? "check" : "copy"} onClick={() => { void navigator.clipboard.writeText(meetingMarkdown(m)).then(() => { setCopied(m.id); setTimeout(() => setCopied(""), 1500); }); }}>{copied === m.id ? "Copied" : "Copy"}</Button>
+              <Button icon="download" onClick={() => download(m)}>Download</Button>
+              <IconButton icon="trash" label="Delete these notes" destructive onClick={() => void deleteMeeting(m.id)} />
+              {open === m.id && <div style={{ flexBasis: "100%", whiteSpace: "pre-wrap", font: "400 14px/21px var(--font)", overflowWrap: "anywhere" }} dir="auto">{meetingMarkdown(m).split("\n").slice(3).join("\n").replace(/\*\*/g, "")}</div>}
+            </div>))}
+        </Card>
+      )}
+      <div style={{ marginTop: 12 }}><Chip kind="line">Stored in this browser only</Chip></div>
     </>
   );
 }

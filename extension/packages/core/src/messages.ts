@@ -1,3 +1,4 @@
+import type { Meeting } from "./meeting";
 import type { CloudErrorKind } from "./cloud";
 /** A dictation's cloud step: `only` = no on-device model, the cloud is the sole recogniser (cloud mode "fallback"/"always"). */
 export interface CloudJob { provider: string; key: string; model: string; region: string; only?: boolean; /** stream while speaking (the provider's Live toggle) */ live?: boolean }
@@ -57,6 +58,7 @@ export type ToBackground =
   | { t: "shortcut" } // content script: what is the dictation shortcut? (answered with a string such as "Alt+Shift+V")
   | { t: "insert-popup-text" }
   | { t: "open"; page: "options" | "permission" | "permission-blocked" | "shortcuts" | "mic-settings" | "restart" }
+  | { t: "meeting"; op: "start" | "stop"; tabId?: number; micOnly?: boolean } // meeting notes: the mic, and a tab's sound unless micOnly
   // from the offscreen document
   | { t: "off-partial"; words: string[] }
   | { t: "off-final"; text: string; ms: number; cloud?: boolean; cloudError?: CloudErrorKind }
@@ -68,7 +70,8 @@ export type ToBackground =
   | { t: "off-bench"; rtf: number; ms: number; id: string; heapMB: number }
   | { t: "off-log"; msg: string }
   | { t: "off-online" }
-  | { t: "off-ready" };
+  | { t: "off-ready" }
+  | { t: "off-meeting"; on: boolean; secs?: number; last?: string; tab?: boolean; saving?: boolean; error?: string; meeting?: Meeting };
 
 /** Messages sent to the offscreen document. */
 export type ToOffscreen =
@@ -76,6 +79,8 @@ export type ToOffscreen =
   | { target: "offscreen"; t: "warm"; model: string }
   | { target: "offscreen"; t: "stop" }
   | { target: "offscreen"; t: "cancel" }
+  | { target: "offscreen"; t: "meeting-start"; model: string; micId?: string; streamId?: string; title: string }
+  | { target: "offscreen"; t: "meeting-stop" }
   | { target: "offscreen"; t: "model"; op: "install" | "pause" | "cancel" | "remove" | "check" | "bench"; id: string };
 
 /** Messages the background sends to a tab's content script. */

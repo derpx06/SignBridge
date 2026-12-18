@@ -4,6 +4,7 @@ import { getCloud, getSettings, patchSettings, rememberHost, onSettings } from "
 import { restrictedPage, type InsertResult } from "../shared/page";
 import { DEFAULT_ID, byId, totalBytes } from "../shared/models";
 import { rememberDictation } from "../shared/history";
+import { getMeetingLive, meetingTitle, saveMeeting, type MeetingLive } from "../shared/meetings";
 import type { KeyMsg } from "../shared/keys";
 
 /* ---------- state ---------- */
@@ -64,12 +65,38 @@ function toTarget(msg: ToContent) {
 
 function paintBadge() {
   const dot = { listening: "#14B8A6", processing: "#14B8A6", error: "#FBBF24", nomodel: "#85919A" } as Record<string, string>;
-  const c = dot[snap.rec] ?? (snap.model.state === "missing" ? "#85919A" : "");
+  const c = meetingNow ? "#F2541B" : dot[snap.rec] ?? (snap.model.state === "missing" ? "#85919A" : "");
   void chrome.action.setBadgeText({ text: c ? "●" : "" });
   if (c) {
     void chrome.action.setBadgeBackgroundColor({ color: "#00000000" });
     void chrome.action.setBadgeTextColor?.({ color: c });
   }
+}
+
+/* ---------- meeting notes: the mic and a tab's sound, written down until the user stops ---------- */
+let meetingNow = false;
+async function setMeetingLive(s: MeetingLive) {
+  meetingNow = s.on;
+  paintBadge();
+  await chrome.storage.session.set({ meetingLive: s }).catch(() => {});
+}
+async function startMeeting(tabId?: number, micOnly = false) {
+  if ((await getMeetingLive()).on) return;
+  if (snap.rec === "listening" || snap.rec === "processing") return setMeetingLive({ on: false, error: "Finish the dictation first." });
+  if (snap.model.state !== "installed") return setMeetingLive({ on: false, error: "Meeting notes need an on-device speech model. Download one under Models." });
+  const tab = micOnly ? undefined : tabId ? await chrome.tabs.get(tabId).catch(() => undefined) : await activeTab();
+  // The tab's sound gives "Others"; pages Chrome will not capture (its own pages, the Web Store) leave the mic alone.
+  const streamId = tab?.id && !restrictedPage(tab.url) ? await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }).catch((e) => { diag("tab sound not available", { msg: String(e?.message ?? e).slice(0, 120) }); return undefined; }) : undefined;
+  await setMeetingLive({ on: true, secs: 0, tab: !!streamId });
+  diag("meeting notes started", { tab: !!streamId, host: hostOf(tab?.url) });
+  await toOffscreen({ target: "offscreen", t: "meeting-start", model: snap.activeModel, micId: settings.micId, streamId, title: meetingTitle() });
+}
+async function onMeeting(m: Extract<ToBackground, { t: "off-meeting" }>) {
+  if (m.meeting) {
+    if (m.meeting.lines.length) { await saveMeeting(m.meeting); diag("meeting notes saved", { lines: m.meeting.lines.length, secs: m.meeting.secs }); }
+    return setMeetingLive({ on: false, savedId: m.meeting.lines.length ? m.meeting.id : undefined, error: m.meeting.lines.length ? undefined : "Nothing was heard, so nothing was saved." });
+  }
+  return setMeetingLive({ on: m.on, secs: m.secs, last: m.last ?? (await getMeetingLive()).last, tab: m.tab, saving: m.saving, error: m.error });
 }
 
 /* ---------- offscreen document ---------- */
@@ -165,6 +192,7 @@ async function start(from: string, tabId?: number) {
   await ready;
   const t0 = Date.now();
   if (snap.rec === "listening" || snap.rec === "processing") return;
+  if ((await getMeetingLive()).on) return fail("engine", "Meeting notes are being taken. Stop them to dictate.");
   clearTimeout(doneTimer);
   let cloudOnly: Awaited<ReturnType<typeof cloudFor>>;
   if (snap.model.state !== "installed") {
@@ -316,6 +344,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "dictate-here" && tab?.id) void handle({ t: "cmd", cmd: "toggle", from: "menu" }, tab.id);
 });
 chrome.commands.onCommand.addListener((name, tab) => {
+  // The shortcut counts as invoking the extension on this tab, which is what lets Chrome hand over the tab's sound.
+  if (name === "toggle-meeting") return void getMeetingLive().then((l) => (l.on ? toOffscreen({ target: "offscreen", t: "meeting-stop" }) : startMeeting(tab?.id)));
   if (name !== "toggle-dictation") return;
   // Chrome swallows the key press that triggers a command, so hold-to-talk is: the command is the press, the page sees the release.
   // A page that already runs the content script owns the hold / toggle / hold-or-tap rules (the same Trigger as the desktop app).
@@ -369,6 +399,8 @@ async function handle(m: ToBackground, senderTab?: number): Promise<unknown> {
   await ready;
   switch (m.t) {
     case "get": return snap;
+    case "meeting": return m.op === "start" ? startMeeting(m.tabId, m.micOnly) : toOffscreen({ target: "offscreen", t: "meeting-stop" });
+    case "off-meeting": return onMeeting(m);
     case "cmd": {
       if (m.cmd === "cancel") return cancel();
       if (m.cmd === "stop") return stop();

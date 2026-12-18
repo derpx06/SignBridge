@@ -4,6 +4,7 @@ import * as dl from "./download";
 import workletUrl from "./worklet.ts?worker&url";
 import { CATALOG, byId, cacheName, fileUrl, totalBytes } from "../shared/models";
 import { micAudio } from "../shared/mic";
+import { meetingOn, startMeeting, stopMeeting } from "./meeting";
 
 const SR = 16000;
 const CHUNK = SR / 10; // 100 ms
@@ -68,7 +69,7 @@ const transcribe = async (raw: Float32Array) => {
   return out;
 };
 function unload(force = false) {
-  if (capture && !force) { armIdle(); return; }
+  if ((capture || meetingOn()) && !force) { armIdle(); return; }
   clearTimeout(idleTimer);
   worker?.terminate(); // frees the model memory
   worker = null; loaded = null; pending.clear(); warmed = "";
@@ -306,6 +307,12 @@ async function finish(cancelled: boolean, error?: ErrorKind) {
   else send({ t: "off-final", text: local, ms: Math.round(performance.now() - t0), cloudError: cloudErr });
 }
 
+const meetingDeps = (micId: string) => ({
+  transcribe,
+  send,
+  mic: async () => { const r = await openMic(micId); if ("kind" in r) throw new Error(r.detail || r.kind); return r.stream; },
+});
+
 /* ---------- model ops ---------- */
 const aborts = new Map<string, AbortController>();
 const keepFlags = new Map<string, boolean>();
@@ -354,6 +361,11 @@ chrome.runtime.onMessage.addListener((m: ToOffscreen, _s, reply) => {
   if (m.t === "warm") void warm(m.model).catch(() => {});
   else if (m.t === "start") void start(m.autostopSecs, m.model, m.micId, m.cloud).catch((e) => send({ t: "off-error", kind: "engine", detail: String((e as Error)?.message ?? e) }));
   else if (m.t === "stop") void finish(false);
+  else if (m.t === "meeting-start") {
+    activeId = byId(m.model).id;
+    void startMeeting(meetingDeps(m.micId ?? ""), m.streamId, m.title).catch((e) => send({ t: "off-meeting", on: false, error: String((e as Error)?.message ?? e) }));
+  }
+  else if (m.t === "meeting-stop") void stopMeeting(meetingDeps(""));
   else if (m.t === "cancel") { cloudAbort?.abort(); void finish(true); }
   else if (m.t === "model") {
     if (m.op === "check") void Promise.all(CATALOG.map((x) => modelCheck(x.id)));

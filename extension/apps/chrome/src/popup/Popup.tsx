@@ -4,12 +4,12 @@ import { Button, Card, Chip, EmptyState, Icon, IconButton, Keycaps, Logo, Segmen
 import { recentHosts } from "../shared/storage";
 import { send, useEverywhere, useSettings, useShortcut, useSnapshot } from "../shared/hooks";
 import { byId, formatBytes, totalBytes } from "../shared/models";
-import { ErrorNotice, MicStage, ModelPanel, StatusChip, Transcript, TranscriptActions } from "../shared/widgets";
+import { ErrorNotice, MeetingCard, MicStage, ModelPanel, StatusChip, Transcript, TranscriptActions } from "../shared/widgets";
 import { useMicProbe } from "../shared/mic";
 import { restrictedPage } from "../shared/page";
 import { NO_MIC_BODY, NO_MIC_TITLE } from "../shared/errors";
 
-type Tab = "dictate" | "site" | "settings";
+type Tab = "dictate" | "meeting" | "site" | "settings";
 type Mic = "granted" | "prompt" | "denied" | "none" | "unknown";
 
 /** The popup's view of the microphone: granted with no input device counts as "none". */
@@ -36,9 +36,10 @@ export function Popup() {
   else if (mic === "prompt") body = <FirstRun />;
   else body = (
     <>
-      <Segmented label="Popup section" block value={tab} onChange={setTab} options={[{ value: "dictate", label: "Dictate" }, { value: "site", label: "This site" }, { value: "settings", label: "Settings" }]} />
+      <Segmented label="Popup section" block value={tab} onChange={setTab} options={[{ value: "dictate", label: "Dictate" }, { value: "meeting", label: "Meeting" }, { value: "site", label: "This site" }, { value: "settings", label: "Settings" }]} />
       <div style={{ flex: 1, minHeight: 0, marginTop: 12, display: "flex", flexDirection: "column" }}>
         {tab === "dictate" && <DictateTab snap={snap} keys={keys} settings={settings} set={set} />}
+        {tab === "meeting" && <MeetingTab />}
         {tab === "site" && <SiteTab settings={settings} set={set} />}
         {tab === "settings" && <SettingsTab settings={settings} set={set} keys={keys} />}
       </div>
@@ -73,6 +74,18 @@ function DictateTab({ snap, keys, settings, set }: { snap: Snapshot; keys: strin
       <div style={{ flex: "none" }}><MicStage snap={snap} keys={keys} size={52} compact /></div>
       <Transcript snap={snap} fill />
       <TranscriptActions snap={snap} />
+    </div>
+  );
+}
+
+function MeetingTab() {
+  const [tabId, setTabId] = useState<number>();
+  useEffect(() => { void chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => setTabId(t?.id)).catch(() => {}); }, []);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <MeetingCard tabId={tabId} />
+      <button className="p-link" style={{ alignSelf: "flex-start", fontSize: 12.5 }} onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL("src/options/index.html#meetings") })}>All meeting notes</button>
+      <p className="p-hint">Tell the others you are taking notes. Recording people may need their consent where you live.</p>
     </div>
   );
 }

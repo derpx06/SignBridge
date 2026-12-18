@@ -1,5 +1,5 @@
 // Runs the extension's built-in bench op (5.4 s clip, warm model) a few times: node e2e/bench.mjs [runs]
-// usage: VOICIO_E2E=1 VOICIO_OUT=/abs/out pnpm build && VOICIO_OUT=/abs/out node e2e/bench.mjs 4
+// usage: VOICIO_E2E=1 VOICIO_OUT=/abs/out pnpm build && VOICIO_OUT=/abs/out xvfb-run -a node e2e/bench.mjs 4 (headed in a virtual display: --headless=new hangs on load)
 import { chromium } from "playwright";
 import path from "node:path";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ext = path.resolve(here, "..", process.env.VOICIO_OUT || "dist");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "voicio-bench-"));
-const ctx = await chromium.launchPersistentContext(profile, { executablePath: "/usr/bin/chromium", headless: false, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--headless=new", "--no-sandbox"] });
+const ctx = await chromium.launchPersistentContext(profile, { executablePath: "/usr/bin/chromium", headless: false, viewport: null, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--no-sandbox", "--ozone-platform=x11"] });
 let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
 const id = new URL(sw.url()).host;
 const ui = await ctx.newPage(); await ui.goto(`chrome-extension://${id}/src/options/index.html`);

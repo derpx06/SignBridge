@@ -6,6 +6,7 @@ import { byId, formatBytes, progressLine, subtitleOf, totalBytes } from "./model
 import { NO_MIC_BODY, NO_MIC_TITLE, errorCopy, type FixAction } from "./errors";
 import type { InsertResult } from "./page";
 import { HEARD_DB, startMeter, useMicProbe } from "./mic";
+import { getMeetingLive, type MeetingLive } from "./meetings";
 
 export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -235,6 +236,36 @@ export function MicPicker({ micId, onChange }: { micId: string; onChange: (id: s
       {noDevice && <div className="p-hint" style={{ color: "var(--warn)" }}>{NO_MIC_TITLE}. {NO_MIC_BODY}<div className="p-row" style={{ gap: 8, marginTop: 8 }}><Button kind="primary" onClick={() => void send({ t: "open", page: "restart" })}>Restart Chrome</Button><Button onClick={() => probe.refresh()}>Check again</Button></div></div>}
       {probe.permission === "denied" && <Button kind="primary" onClick={() => void send({ t: "open", page: "permission-blocked" })}>Fix microphone access</Button>}
       {probe.permission === "prompt" && <Button kind="primary" onClick={() => void send({ t: "open", page: "permission" })}>Allow microphone</Button>}
+    </div>
+  );
+}
+
+/** Meeting notes: start/stop for the current tab (its sound is "Others") and the mic ("You"), the time and the last words heard. */
+export function MeetingCard({ tabId, micOnly }: { tabId?: number; micOnly?: boolean }) {
+  const [live, setLive] = useState<MeetingLive>({ on: false });
+  useEffect(() => {
+    void getMeetingLive().then(setLive);
+    const fn = (c: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === "session" && c.meetingLive) setLive((c.meetingLive.newValue as MeetingLive | undefined) ?? { on: false }); };
+    chrome.storage.onChanged.addListener(fn);
+    return () => chrome.storage.onChanged.removeListener(fn);
+  }, []);
+  const toggle = () => void send({ t: "meeting", op: live.on ? "stop" : "start", tabId, micOnly });
+  return (
+    <div style={{ background: live.on ? "var(--ink, #16130F)" : "var(--surf)", color: live.on ? "#fff" : "var(--tx)", borderRadius: 20, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="p-row" style={{ justifyContent: "space-between", gap: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="p-label" style={{ color: "inherit" }}>{live.on ? `Taking meeting notes · ${fmtTime(live.secs ?? 0)}` : live.saving ? "Saving the notes…" : "Meeting notes"}</div>
+          <div className="p-hint" style={{ color: live.on ? "rgba(255,255,255,.75)" : undefined }}>
+            {live.on ? (live.tab ? "You, and the people in the call's tab." : "Your microphone only.")
+              : micOnly ? "Here: your microphone only, for a meeting in the room. For a call in a tab, press Alt+Shift+M on that tab or use the Voicio popup there."
+              : "Writes down a call in this tab: you through the mic, the others through the tab's sound. Text only, on this computer."}
+          </div>
+        </div>
+        <Button kind={live.on ? "secondary" : "primary"} icon={live.on ? "stop" : "mic"} disabled={live.saving} onClick={toggle}>{live.on ? "Stop" : "Start"}</Button>
+      </div>
+      {live.on && live.last && <div style={{ font: "400 13px/18px var(--font)", opacity: 0.9, overflowWrap: "anywhere" }} dir="auto">“{live.last}”</div>}
+      {!live.on && live.error && <span className="p-hint" role="status" style={{ color: "var(--warn)" }}>{live.error}</span>}
+      {!live.on && live.savedId && <button className="p-link" style={{ alignSelf: "flex-start", fontSize: 12.5 }} onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL("src/options/index.html#meetings") })}>Notes saved. Open them</button>}
     </div>
   );
 }

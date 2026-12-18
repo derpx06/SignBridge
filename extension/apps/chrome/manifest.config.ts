@@ -26,7 +26,7 @@ export default defineManifest({
   },
   options_page: "src/options/index.html",
   background: { service_worker: "src/background/index.ts", type: "module" },
-  permissions: ["storage", "contextMenus", "offscreen", "activeTab", "scripting", "clipboardWrite"],
+  permissions: ["storage", "contextMenus", "offscreen", "activeTab", "scripting", "clipboardWrite", "tabCapture"],
   // Least privilege: the content script is injected with activeTab when the user acts (shortcut, menu, popup),
   // and registered permanently only for sites the user explicitly allows (optional host permission, asked per site).
   // Cloud provider hosts are listed too (also covered by <all_urls>), so each one can be granted on its own.
@@ -37,6 +37,10 @@ export default defineManifest({
     "toggle-dictation": {
       suggested_key: { default: "Alt+Shift+V" },
       description: "Start or stop dictation",
+    },
+    "toggle-meeting": {
+      suggested_key: { default: "Alt+Shift+M" },
+      description: "Start or stop meeting notes for this tab",
     },
   },
   content_security_policy: {

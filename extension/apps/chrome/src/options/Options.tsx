@@ -4,15 +4,15 @@ import { Button, Card, Chip, Icon, IconButton, Keycaps, Logo, Segmented, Switch,
 import { send, useEverywhere, useSettings, useShortcut, useSnapshot } from "../shared/hooks";
 import { CATALOG, DEFAULT_ID, byId, formatBytes, infoOf, subtitleOf, totalBytes } from "../shared/models";
 import { CloudCard } from "./CloudCard";
-import { HistorySection, PillSection, StyleSection } from "./Sections";
+import { HistorySection, MeetingsSection, PillSection, StyleSection } from "./Sections";
 import { comboLabel, parseCombo } from "../content/trigger";
 import { ErrorNotice, MicPicker, MicStage, ModelPanel, Transcript, TranscriptActions, StatusChip } from "../shared/widgets";
 
-type Section = "welcome" | "general" | "dictate" | "style" | "pill" | "history" | "sites" | "words" | "model" | "cloud" | "privacy" | "about";
+type Section = "welcome" | "general" | "dictate" | "style" | "pill" | "history" | "meetings" | "sites" | "words" | "model" | "cloud" | "privacy" | "about";
 const NAV: { id: Section; label: string; icon: IconName; tint: string }[] = [
   { id: "general", label: "General", icon: "settings", tint: "#E8E2D6" }, { id: "dictate", label: "Dictate", icon: "mic", tint: "#FFD8C2" },
   { id: "style", label: "Writing style", icon: "type", tint: "#E6F7C4" }, { id: "pill", label: "Pill", icon: "wand", tint: "#FFE7A8" },
-  { id: "history", label: "History", icon: "history", tint: "#EFE9DD" }, { id: "sites", label: "Sites", icon: "globe", tint: "#D9ECFF" },
+  { id: "history", label: "History", icon: "history", tint: "#EFE9DD" }, { id: "meetings", label: "Meetings", icon: "clipboard", tint: "#EDE3FF" }, { id: "sites", label: "Sites", icon: "globe", tint: "#D9ECFF" },
   { id: "words", label: "Words & commands", icon: "book", tint: "#E6F7C4" }, { id: "model", label: "Models", icon: "cpu", tint: "#FFC9B0" },
   { id: "cloud", label: "Cloud", icon: "cloud", tint: "#C9E2FF" }, { id: "privacy", label: "Privacy", icon: "shield", tint: "#D8F2C2" },
   { id: "about", label: "About", icon: "info", tint: "#EFE9DD" },
@@ -63,6 +63,7 @@ export function Options() {
           {section === "style" && <><H title="Writing style" sub="How your words are cleaned up before they are typed." /><StyleSection settings={settings} set={set} /></>}
           {section === "pill" && <><H title="Pill" sub="The capsule that shows your voice and words while you dictate." /><PillSection settings={settings} set={set} /></>}
           {section === "history" && <><H title="History" sub="Your recent dictations, kept only if you choose to." /><HistorySection settings={settings} set={set} /></>}
+          {section === "meetings" && <><H title="Meetings" sub="Notes of calls in a Chrome tab: you, and the others through the tab's sound. No audio is kept." /><MeetingsSection /></>}
           {section === "model" && <Model snap={snap} go={(x) => { setSection(x); history.replaceState(null, "", `#${x}`); }} />}
           {section === "cloud" && <><H title="Cloud" sub="Optional. Use your own speech provider account; on-device stays the default." /><CloudCard /></>}
           {section === "privacy" && <Privacy />}

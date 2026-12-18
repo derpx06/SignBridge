@@ -151,7 +151,7 @@ private fun Floating(ui: ImeUi, actions: ImeActions, p: KeyPalette, body: @Compo
                 .shadow(18.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(p.bg).padding(bottom = 6.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().height(30.dp).pointerInput(Unit) {
+                Modifier.fillMaxWidth().height(30.dp).pointerInput(boxW, boxH) {
                     detectDragGestures(
                         onDrag = { change, drag -> change.consume(); val c = pos(); moved = clamp(c.x + drag.x.toInt(), c.y + drag.y.toInt()) },
                         onDragEnd = { moved?.let { a.floatMoved(it.x, it.y) } },

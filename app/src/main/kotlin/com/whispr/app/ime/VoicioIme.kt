@@ -156,10 +156,11 @@ class VoicioIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner,
     /** Floating: the window is a transparent full-height canvas; only the card takes touches and the app is not resized. */
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        if (!ui.floating || floatRect.isEmpty) return
+        if (!ui.floating) return
         val h = window.window?.decorView?.height ?: return
-        outInsets.contentTopInsets = h
+        outInsets.contentTopInsets = h // the app never resizes under a floating card, even before its first layout
         outInsets.visibleTopInsets = h
+        if (floatRect.isEmpty) return // card not measured yet: keep the whole window touchable for one frame
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         outInsets.touchableRegion.set(floatRect)
     }
@@ -285,6 +286,8 @@ class VoicioIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner,
 
     /** Background thread: commands, snippets and the style directive, from the raw words. */
     private fun onRawWords(raw: String): String? {
+        pendingStyle = null // a failed commit must not leak a style or an Enter into the next dictation
+        pendingSend = false
         if (!settings.spokenCommands) return raw
         if (Commands.norm(raw) in SnippetStore.map(this).keys.map(Commands::norm)) return raw // a snippet trigger, expanded at commit
         val parsed = Commands.parse(raw)
@@ -573,7 +576,11 @@ class VoicioIme : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner,
                 ui = ui.copy(rewriting = false, layer = Layer.Letters)
                 val conn = currentInputConnection ?: return@post
                 if (out is EditResult.Kept || out.text == source) { controller.notify(getString(R.string.ime_rewrite_kept)); return@post }
-                if (selected.isNotEmpty()) conn.commitText(out.text, 1)
+                if (selected.isNotEmpty()) {
+                    // The user may have moved the selection during the model run: replace only the text that was rewritten.
+                    if (conn.getSelectedText(0)?.toString() != selected) { controller.notify(getString(R.string.ime_rewrite_kept)); return@post }
+                    conn.commitText(out.text, 1)
+                }
                 else if (last != null && conn.getTextBeforeCursor(last.length, 0)?.toString() == last) {
                     val lead = last.takeWhile { it == ' ' }
                     conn.deleteSurroundingText(last.length, 0)

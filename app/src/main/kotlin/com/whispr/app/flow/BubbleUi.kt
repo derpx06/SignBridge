@@ -323,17 +323,19 @@ private fun LivePopup(state: FlowState) {
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
-                if (lines > 2) {
+                if (lines > 2 && notice == null) {
                     val fade = (10.dp.toPx() / size.height).coerceIn(0f, 1f)
                     drawRect(Brush.verticalGradient(0f to Color.Transparent, fade to Color.Black), blendMode = BlendMode.DstIn)
                 }
             }
             .semantics { liveRegion = LiveRegionMode.Polite },
-        contentAlignment = Alignment.BottomStart,
+        contentAlignment = if (notice != null) Alignment.TopStart else Alignment.BottomStart,
     ) {
+        // A notice reads from its first word (ellipsis at the end); live words keep the newest two lines.
         Text(
             text, style = PopupText, color = ink,
-            modifier = Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true),
+            maxLines = if (notice != null) 2 else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = if (notice != null) Modifier else Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true),
             onTextLayout = { lines = it.lineCount },
         )
     }

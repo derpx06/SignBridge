@@ -40,7 +40,7 @@ class PipelineTest {
     @Test fun smartFormattingRunsAfterCleanupAndBeforeTheDictionary() {
         val dict = Dictionary(listOf(Dictionary.Entry("acme", "ACME Corp")))
         val on = Pipeline.process("um so can you send acme the invoice by five thirty p m", dict).text
-        assertEquals("So can you send ACME Corp the invoice by 5:30 PM?", on)
+        assertEquals("So can you send ACME Corp the invoice by 5:30 p.m.?", on)
     }
 
     @Test fun smartFormattingCanBeSwitchedOff() {

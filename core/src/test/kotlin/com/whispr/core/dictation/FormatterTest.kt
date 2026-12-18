@@ -41,11 +41,11 @@ class FormatterTest {
     )
 
     @Test fun times() = check(
-        "meet me at five thirty p m" to "Meet me at 5:30 PM.",
-        "the call is at five p m" to "The call is at 5 PM.",
-        "wake me at seven a m" to "Wake me at 7 AM.",
-        "at nine oh five a m sharp" to "At 9:05 AM sharp.",
-        "see you at five thirty p.m." to "See you at 5:30 PM.",
+        "meet me at five thirty p m" to "Meet me at 5:30 p.m.",
+        "the call is at five p m" to "The call is at 5 p.m.",
+        "wake me at seven a m" to "Wake me at 7 a.m.",
+        "at nine oh five a m sharp" to "At 9:05 a.m. sharp.",
+        "see you at five thirty p.m." to "See you at 5:30 p.m.",
     )
 
     @Test fun percentAndMoney() = check(
@@ -106,7 +106,7 @@ class FormatterTest {
 
     @Test fun alreadyCleanTextIsLeftAlone() = check(
         "Hello, can you hear me?" to "Hello, can you hear me?",
-        "The meeting is at 5:30 PM." to "The meeting is at 5:30 PM.",
+        "The meeting is at 5:30 p.m." to "The meeting is at 5:30 p.m.",
         "We shipped it. Thanks!" to "We shipped it. Thanks!",
     )
 
@@ -121,7 +121,7 @@ class FormatterTest {
     }
 
     @Test fun multipleLinesAreFormattedSeparately() =
-        assertEquals("Hello there\nWe meet at 5 PM.", f("hello there\nwe meet at five p m"))
+        assertEquals("Hello there\nWe meet at 5 p.m.", f("hello there\nwe meet at five p m"))
 
     @Test fun optionsCanTurnStagesOff() {
         val off = Formatter.Options(numbers = false, addresses = false, punctuation = false, capitals = false)

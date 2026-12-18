@@ -3,7 +3,7 @@ package com.whispr.core.dictation
 /**
  * The whole text pipeline for one finished dictation.
  *
- * Order: voice commands -> rule cleanup -> smart formatting -> dictionary.
+ * Order: voice commands -> rule cleanup -> grammar polish -> smart formatting -> list/e-mail layout -> dictionary.
  *
  * This mirrors the desktop agent, where the worker cleans the raw ASR text first (`rule_clean`, or the
  * guarded model) and `polish()` then applies the user's dictionary to the result, so dictionary
@@ -31,9 +31,11 @@ object Pipeline {
         } else {
             commands.text
         }
-        val marked = if (options.spoken) cleaned.split('\n').joinToString("\n", transform = SpokenEdits::punctuation) else cleaned
+        val polished = if (options.cleanup) cleaned.split('\n').joinToString("\n", transform = Grammar::polish) else cleaned
+        val marked = if (options.spoken) polished.split('\n').joinToString("\n", transform = SpokenEdits::punctuation) else polished
         val formatted = if (options.format) Formatter.format(marked) else marked
-        val listed = if (options.spoken) SpokenEdits.ordinalList(formatted) else formatted
+        val laidOut = if (options.format) Layout.apply(formatted).let { if (it != formatted) Grammar.capitalise(it) else it } else formatted
+        val listed = if (options.spoken) SpokenEdits.ordinalList(laidOut) else laidOut
         return commands.copy(text = dictionary.replace(listed))
     }
 }

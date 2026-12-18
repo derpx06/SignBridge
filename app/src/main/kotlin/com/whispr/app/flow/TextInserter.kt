@@ -3,7 +3,6 @@ package com.whispr.app.flow
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -61,12 +60,13 @@ class TextInserter(private val service: AccessibilityService) {
     fun insert(text: String): InsertResult {
         val node = focusedField() ?: return clipboardOnly(text, InsertResult.NoField)
         if (node.isPassword) return InsertResult.Password
-        val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) node.hintText else null
+        val hint = node.hintText
         val reported = node.text
         val placeholder = FieldInsert.isPlaceholder(reported, hint, node.isShowingHintText)
         val real = if (placeholder) "" else reported?.toString().orEmpty()
-        val start = if (placeholder) 0 else node.textSelectionStart.coerceAtLeast(0).coerceAtMost(real.length)
-        val end = if (placeholder) 0 else node.textSelectionEnd.coerceAtLeast(0).coerceAtMost(real.length)
+        // -1 (unknown) stays -1: merge reads it as "end of text", whereas 0 would put the text before what is there.
+        val start = if (placeholder) 0 else node.textSelectionStart.coerceAtMost(real.length)
+        val end = if (placeholder) 0 else node.textSelectionEnd.coerceAtMost(real.length)
         val piece = FieldInsert.merge(real, null, false, start, end, text)
 
         run {
@@ -120,6 +120,10 @@ class TextInserter(private val service: AccessibilityService) {
             restoreClipboardLater(clipboard, saved)
             return cut
         }
+        // The set-text route only runs on an empty field: undo only while the field still holds exactly what we put there
+        // (another field, or later typing, must never be overwritten).
+        node.refresh()
+        if (node.text?.toString() != result.inserted) return false
         return node.performAction(
             AccessibilityNodeInfo.ACTION_SET_TEXT,
             Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result.before) },
@@ -129,7 +133,7 @@ class TextInserter(private val service: AccessibilityService) {
     /** The target app pastes asynchronously, so the user's clipboard is restored a moment later. */
     private fun restoreClipboardLater(clipboard: ClipboardManager, saved: ClipData?) {
         main.postDelayed({
-            runCatching { if (saved != null) clipboard.setPrimaryClip(saved) else if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip() }
+            runCatching { if (saved != null) clipboard.setPrimaryClip(saved) else clipboard.clearPrimaryClip() }
         }, 600)
     }
 

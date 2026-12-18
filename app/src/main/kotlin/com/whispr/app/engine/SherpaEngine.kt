@@ -89,7 +89,8 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         private val finals = ArrayList<String>() // touched only on `worker`
         private val partial = AtomicReference<Pair<Int, Int>?>(null) // (start, end) of the live utterance
         @Volatile private var cancelled = false
-        private var stopped = false
+        @Volatile private var stopped = false
+        private val vadLock = Any() // the native VAD is not thread-safe: feed (main), stop/cancel (background) must not overlap
 
         /** The whole utterance as 16 kHz PCM, valid after [stop] (for the optional cloud path). */
         var pcm: ShortArray = ShortArray(0)
@@ -98,7 +99,9 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         val seconds: Double get() = size.toDouble() / SAMPLE_RATE
 
         /** Returns false once the 30-minute cap is hit; the caller should then [stop]. */
-        fun feed(samples: FloatArray): Boolean {
+        fun feed(samples: FloatArray): Boolean = synchronized(vadLock) { feedLocked(samples) }
+
+        private fun feedLocked(samples: FloatArray): Boolean {
             // Audio already queued on the main thread can arrive just after stop(); drop it quietly.
             if (stopped || cancelled) return true
             val room = MAX_SESSION_SAMPLES - size
@@ -140,14 +143,14 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
                 lastEnd = end
                 partial.set(null) // a final supersedes the live decode of the same utterance
                 val chunk = toFloat(start, end)
-                worker.execute {
+                runCatching { worker.execute {
                     if (cancelled) return@execute
                     val text = decode(chunk)
                     if (text.isNotEmpty()) {
                         finals.add(text)
                         onLive(finals.joinToString(" "))
                     }
-                }
+                } } // ponytail: a closed engine rejects work; the dictation just ends
                 speechStart = -1
             }
         }
@@ -155,14 +158,14 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         private fun queuePartial(start: Int, end: Int) {
             val wasEmpty = partial.getAndSet(start to end) == null
             if (!wasEmpty) return
-            worker.execute {
+            runCatching { worker.execute {
                 val range = partial.getAndSet(null) ?: return@execute
                 if (cancelled) return@execute
                 val text = decode(toFloat(range.first, range.second))
                 if (text.isNotEmpty() && !cancelled) {
                     onLive((finals + text).joinToString(" "))
                 }
-            }
+            } }
         }
 
         private fun toFloat(start: Int, end: Int) =
@@ -170,22 +173,26 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
 
         /** Flushes the VAD, waits for every decode, and returns the raw transcript. Blocks. */
         fun stop(): String {
-            if (stopped) return ""
-            stopped = true
-            // The native VAD can throw if the engine was released or reset under us (e.g. a field switch);
-            // a dictation must never take the app down, so keep whatever was recognised so far.
-            runCatching {
-                if (pendingSize > 0) vad.acceptWaveform(pending.copyOf(pendingSize))
-                vad.flush()
-                popFinals()
+            synchronized(vadLock) {
+                if (stopped) return ""
+                stopped = true
+                // The native VAD can throw if the engine was released or reset under us (e.g. a field switch);
+                // a dictation must never take the app down, so keep whatever was recognised so far.
+                runCatching {
+                    if (pendingSize > 0) vad.acceptWaveform(pending.copyOf(pendingSize))
+                    vad.flush()
+                    popFinals()
+                }
+                pendingSize = 0
+                partial.set(null)
             }
-            pendingSize = 0
-            partial.set(null)
-            val done = worker.submit<String> { finals.joinToString(" ") }
-            val text = done.get()
-            runCatching { vad.reset() }
-            pcm = audio.copyOf(size)
-            audio = ShortArray(0)
+            // Wait for decodes outside the lock so the main thread's feed() is never held up.
+            val text = runCatching { worker.submit<String> { finals.joinToString(" ") }.get() }.getOrDefault("")
+            synchronized(vadLock) {
+                runCatching { vad.reset() }
+                pcm = audio.copyOf(size)
+                audio = ShortArray(0)
+            }
             return text
         }
 
@@ -194,9 +201,10 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
             cancelled = true
             stopped = true
             partial.set(null)
-            vad.clear()
-            vad.reset()
-            audio = ShortArray(0)
+            synchronized(vadLock) {
+                runCatching { vad.clear(); vad.reset() }
+                audio = ShortArray(0)
+            }
         }
     }
 

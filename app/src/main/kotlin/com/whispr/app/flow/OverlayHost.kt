@@ -146,6 +146,8 @@ class OverlayHost(
             return false
         }
 
+        override fun performClick(): Boolean = super.performClick()
+
         override fun onTouchEvent(ev: MotionEvent): Boolean {
             if (!grabbed) return super.onTouchEvent(ev)
             when (ev.actionMasked) {
@@ -157,6 +159,7 @@ class OverlayHost(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     grabbed = false
+                    if (ev.actionMasked == MotionEvent.ACTION_UP && !dragging) performClick()
                     gestures.onUp(dragging)
                 }
             }

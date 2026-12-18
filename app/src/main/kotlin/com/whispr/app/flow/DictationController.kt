@@ -45,9 +45,12 @@ object ModelStore {
     fun root(context: Context): File = File(context.filesDir, "models")
     fun asr(context: Context) = File(root(context), "parakeet-110m")
     fun vad(context: Context) = File(root(context), "silero_vad.onnx")
+    /** Smallest believable sizes. The native loader crashes the whole process (SIGSEGV) on a truncated model, so refuse those up front. */
+    private val MIN_BYTES = mapOf("encoder.int8.onnx" to 10_000_000L, "decoder.int8.onnx" to 100_000L, "joiner.int8.onnx" to 100_000L, "tokens.txt" to 1_000L)
+    private const val MIN_VAD_BYTES = 100_000L
     fun ready(context: Context): Boolean =
-        listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt").all { File(asr(context), it).isFile } &&
-            vad(context).isFile
+        MIN_BYTES.all { (name, min) -> File(asr(context), name).let { it.isFile && it.length() >= min } } &&
+            vad(context).let { it.isFile && it.length() >= MIN_VAD_BYTES }
 }
 
 /**
@@ -99,7 +102,10 @@ class DictationController(
     private var pressed = false
     private var heardAt = 0L
     private val nearLimit = Runnable { if (state.phase == Phase.Listening) publish(state.copy(nearLimit = true)) }
-    private val undoExpire = Runnable { if (state.phase == Phase.Idle && state.notice == null) publish(state.copy(canUndo = false)) }
+    private val undoExpire = Runnable {
+        lastInsert = null // a spoken "undo" minutes later must not reach back either
+        if (state.phase == Phase.Idle && state.notice == null) publish(state.copy(canUndo = false))
+    }
 
     private fun now() = SystemClock.elapsedRealtime()
 
@@ -201,7 +207,16 @@ class DictationController(
                 EngineHolder.get(context)
             } catch (e: Throwable) { // includes OutOfMemoryError: never take the whole service down
                 EngineHolder.close()
-                main.post { if (id == generation) { cancel(); notice(NoticeKind.Warn, "Not enough free memory. Close a few apps and try again.", retry = true) } }
+                val memory = e is OutOfMemoryError
+                // Only a model that failed to parse is dropped; a missing native lib must not wipe the downloads.
+                if (e is RuntimeException || e is java.io.IOException) ModelStore.asr(context).deleteRecursively()
+                main.post {
+                    if (id == generation) {
+                        cancel()
+                        if (memory) notice(NoticeKind.Warn, "Not enough free memory. Close a few apps and try again.", retry = true)
+                        else notice(NoticeKind.Error, "The speech model could not be loaded. Download it again in Models.")
+                    }
+                }
                 return@execute
             }
             val live = engine.newSession { text -> if (settings.liveText && cloudLive?.failed != false) main.post { if (id == generation) publish(state.copy(live = text)) } }
@@ -292,7 +307,12 @@ class DictationController(
                 if (live != null) break
                 Thread.sleep(20)
             }
-            if (id != generation || live == null) { streamed?.cancel(); return@execute }
+            if (id != generation) { streamed?.cancel(); return@execute }
+            if (live == null) { // the engine never came up: do not leave the bubble on "Working"
+                streamed?.cancel()
+                main.post { if (id == generation) { cancel(); notice(NoticeKind.Error, "The speech engine did not start. Please try again.", retry = true) } }
+                return@execute
+            }
             var raw = try { live.stop() } catch (e: Throwable) {
                 main.post { if (id == generation) { cancel(); notice(NoticeKind.Error, "Something went wrong. Please try again.", retry = true) } }
                 return@execute
@@ -439,7 +459,7 @@ class DictationController(
 
     private fun publish(next: FlowState) {
         state = next
-        EngineHolder.busy = next.phase != Phase.Idle
+        EngineHolder.setBusy(this, next.phase != Phase.Idle)
         onState(next)
     }
 
@@ -480,7 +500,7 @@ class DictationController(
 object EngineHolder {
     private var engine: SherpaEngine? = null
     private val main = Handler(Looper.getMainLooper())
-    private val unload = Runnable { close() }
+    private val unload = Runnable { if (!busy) close() }
 
     @Synchronized
     fun get(context: Context): SherpaEngine {
@@ -495,7 +515,12 @@ object EngineHolder {
 
     /** The system is short of memory: free the model if nothing is being dictated. */
     fun trim() { if (!busy) close() }
-    @Volatile var busy = false
+    private val active = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+    val busy: Boolean @Synchronized get() = active.isNotEmpty()
+
+    /** Each controller reports on its own, so one going idle never hides another still listening. */
+    @Synchronized
+    fun setBusy(owner: Any, on: Boolean) { if (on) active.add(owner) else active.remove(owner) }
 
     @Synchronized
     fun close() {

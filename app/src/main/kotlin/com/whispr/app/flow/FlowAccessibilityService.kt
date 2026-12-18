@@ -66,6 +66,7 @@ class FlowAccessibilityService : AccessibilityService() {
         // Audio meter ticks must not recompose or re-place anything unless the level moved visibly.
         if (next.level != old.level && kotlin.math.abs(next.level - old.level) < 0.04f && next.copy(level = old.level) == old) return
         state = next
+        if (next.phase == Phase.Idle && old.phase != Phase.Idle) directive = null // cancelled or empty dictations must not leak a style
         overlay?.let { h ->
             val api30 = android.os.Build.VERSION.SDK_INT >= 30
             when {

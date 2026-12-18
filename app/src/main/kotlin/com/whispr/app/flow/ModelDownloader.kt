@@ -116,7 +116,10 @@ object ModelDownloader {
     fun delete(context: Context) {
         cancel()
         EngineHolder.close()
-        ModelStore.root(context).deleteRecursively()
+        // Keep the optional Smart Edit model (it lives under the same root).
+        ModelStore.asr(context).deleteRecursively()
+        ModelStore.vad(context).delete()
+        ModelStore.root(context).listFiles { f -> f.name.endsWith(".download") || f.name.endsWith(".partial") }?.forEach { it.deleteRecursively() }
         reset()
     }
 

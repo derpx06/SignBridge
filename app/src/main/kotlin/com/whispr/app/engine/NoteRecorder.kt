@@ -35,7 +35,7 @@ class NoteRecorder(private val context: Context) {
     fun start(onLive: (String) -> Unit, onLevel: (Float) -> Unit, onError: (String) -> Unit) {
         if (active) return
         active = true
-        EngineHolder.busy = true
+        EngineHolder.setBusy(this, true)
         val id = ++generation
         backlog.clear(); session = null
         val mic = AudioCapture(
@@ -89,7 +89,7 @@ class NoteRecorder(private val context: Context) {
             main.post {
                 if (id != generation) return@post
                 session = null
-                EngineHolder.busy = false
+                EngineHolder.setBusy(this, false)
                 EngineHolder.touch()
                 onText(result)
             }
@@ -102,7 +102,7 @@ class NoteRecorder(private val context: Context) {
         val mic = capture; capture = null
         val s = session; session = null
         background.execute { mic?.stop(); runCatching { s?.cancel() } }
-        EngineHolder.busy = false
+        EngineHolder.setBusy(this, false)
     }
 
     /** Raw transcript to a tidy note body: rules, optional AI polish (guarded), then paragraphs and lists. */

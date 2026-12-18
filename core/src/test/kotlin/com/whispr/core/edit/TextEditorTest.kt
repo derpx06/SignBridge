@@ -9,7 +9,7 @@ class TextEditorTest {
     private val rules = RulesEditor()
 
     @Test fun rulesCleanAndFormat() =
-        assertEquals("Can you send it by 5 PM?", rules.edit(EditRequest("um can you send it by five p m")).text)
+        assertEquals("Can you send it by 5 p.m.?", rules.edit(EditRequest("um can you send it by five p m")).text)
 
     @Test fun guardRejectsFlippedNegation() =
         assertFalse(EditGuard.accept("I can come to the meeting tomorrow", "I cannot come to the meeting tomorrow", EditMode.Clean))

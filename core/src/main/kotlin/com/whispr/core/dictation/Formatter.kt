@@ -184,9 +184,9 @@ object Formatter {
 
     private fun ampm(toks: List<Tok>, j: Int): Pair<String, Int>? {
         val a = toks.getOrNull(j) ?: return null
-        if (AMPM.matches(a.raw.trimEnd(',', ';', ':', '!', '?').lowercase())) return a.raw.first().uppercase() + "M" to j + 1
+        if (AMPM.matches(a.raw.trimEnd(',', ';', ':', '!', '?').lowercase())) return a.raw.first().lowercase() + ".m." to j + 1
         val b = toks.getOrNull(j + 1) ?: return null
-        if (a.core in setOf("a", "p") && b.core.trimEnd('.') == "m") return a.core.uppercase() + "M" to j + 2
+        if (a.core in setOf("a", "p") && b.core.trimEnd('.') == "m") return a.core + ".m." to j + 2
         return null
     }
 
@@ -212,14 +212,16 @@ object Formatter {
 
     private val STRONG_QUESTION = Regex("^(?:(?:so|and|ok|okay|well|hey|hi|hello|please),?\\s+)?(?:what|why|how|when|where|who|whom|whose|which|can you|could you|would you|will you|do you|did you|does it|are you|is it|is there|are we|shall we|should we|have you|how about)\\b", RegexOption.IGNORE_CASE)
 
+    private val MERIDIEM_DOTS = Regex("(?i)\\b[ap]\\.m\\.?")
+
     private fun terminal(s: String): String {
         if (s.isEmpty()) return s
         val words = s.split(' ').size
         val last = s.last()
-        val oneSentence = s.dropLast(1).none { it in ".!?" }
+        val oneSentence = s.dropLast(1).replace(MERIDIEM_DOTS, "").none { it in ".!?" }
         // "Hello, how are you" is a question: judge the clause after the last comma as well as the line start.
         val asks = STRONG_QUESTION.containsMatchIn(s) || STRONG_QUESTION.containsMatchIn(s.substringAfterLast(',').trim())
-        if (last == '.' && oneSentence && words >= 3 && asks) return s.dropLast(1) + "?"
+        if (last == '.' && oneSentence && words >= 3 && asks) return if (s.endsWith("a.m.") || s.endsWith("p.m.")) s + "?" else s.dropLast(1) + "?"
         if ((last.isLetterOrDigit() || last == '%' || last == ')') && words >= 4) {
             return s + if (asks && oneSentence) "?" else "."
         }
@@ -231,7 +233,7 @@ object Formatter {
     private val DAYS_MONTHS = Regex("(?<![\\w@./-])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|april|june|july|august|september|october|november|december)(?![\\w@./-])")
     private val I_WORD = Regex("(?<![\\w@./'-])i(?![\\w@./-])")
     private val I_CONTRACTION = Regex("(?<![\\w@./-])i('(?:m|ll|ve|d))\\b")
-    private val SENTENCE_START = Regex("(^|[.!?]\\s+)([a-z])")
+    private val SENTENCE_START = Regex("(^|(?<![ap]\\.m)[.!?]\\s+)([a-z])")
 
     private fun looksLikeAddress(word: String) = '@' in word || Regex("[a-z0-9]\\.[a-z]").containsMatchIn(word)
 

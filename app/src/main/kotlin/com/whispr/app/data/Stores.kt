@@ -45,8 +45,7 @@ internal object SecureFile {
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.delete()
         builder(context, tmp).openFileOutput().use { it.write(text.encodeToByteArray()) }
-        file.delete()
-        tmp.renameTo(file)
+        java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) // never delete first: a crash would lose the file
     }
 }
 

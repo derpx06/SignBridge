@@ -70,13 +70,21 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         }
     }
 
+    /**
+     * Every call into the native VAD, and its release, happen under this lock and only while [closed] is false: a native call
+     * on a released object is a SIGSEGV that no try/catch can stop (a late cancel() after the engine was unloaded killed the app).
+     */
+    private val nativeLock = Any()
+    @Volatile private var closed = false
+
     fun newSession(onLive: (String) -> Unit = {}): Session = Session(onLive)
 
     override fun close() {
+        synchronized(nativeLock) { if (closed) return; closed = true }
         worker.shutdown()
-        worker.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)
-        recognizer.release()
-        vad.release()
+        // A decode still running after 5 s would be a native use-after-free if the recognizer were released under it: leak it instead.
+        if (worker.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) recognizer.release()
+        synchronized(nativeLock) { vad.release() }
     }
 
     /** One dictation. [feed] from the audio thread, then [stop] from a background thread. */
@@ -97,7 +105,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         private val partial = AtomicReference<Pair<Int, Int>?>(null) // (start, end) of the live utterance
         @Volatile private var cancelled = false
         @Volatile private var stopped = false
-        private val vadLock = Any() // the native VAD is not thread-safe: feed (main), stop/cancel (background) must not overlap
+        private val vadLock get() = nativeLock // the native VAD is not thread-safe: feed (main), stop/cancel (background) and close must not overlap
 
         /** The whole utterance as 16 kHz PCM, valid after [stop] (for the optional cloud path). */
         var pcm: ShortArray = ShortArray(0)
@@ -106,7 +114,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         val seconds: Double get() = size.toDouble() / SAMPLE_RATE
 
         /** Returns false once the 30-minute cap is hit; the caller should then [stop]. */
-        fun feed(samples: FloatArray): Boolean = synchronized(vadLock) { feedLocked(samples) }
+        fun feed(samples: FloatArray): Boolean = synchronized(vadLock) { if (closed) false else feedLocked(samples) }
 
         private fun feedLocked(samples: FloatArray): Boolean {
             // Audio already queued on the main thread can arrive just after stop(); drop it quietly.
@@ -186,7 +194,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
                 stopped = true
                 // The native VAD can throw if the engine was released or reset under us (e.g. a field switch);
                 // a dictation must never take the app down, so keep whatever was recognised so far.
-                runCatching {
+                if (!closed) runCatching {
                     if (pendingSize > 0) vad.acceptWaveform(pending.copyOf(pendingSize))
                     vad.flush()
                     popFinals()
@@ -200,7 +208,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
                 finals.joinToString(" ")
             }.get() }.getOrDefault("")
             synchronized(vadLock) {
-                runCatching { vad.reset() }
+                if (!closed) runCatching { vad.reset() }
                 pcm = audio.copyOf(size)
                 audio = ShortArray(0)
             }
@@ -213,7 +221,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
             stopped = true
             partial.set(null)
             synchronized(vadLock) {
-                runCatching { vad.clear(); vad.reset() }
+                if (!closed) runCatching { vad.clear(); vad.reset() }
                 audio = ShortArray(0)
             }
         }

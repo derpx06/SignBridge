@@ -591,3 +591,15 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod value_parity {
+    // The same cases as core/src/test/kotlin/com/whispr/core/dictation/NumWordsTest.kt (the Kotlin port).
+    #[test]
+    fn cardinals_digit_runs_and_prices_are_values() {
+        assert_eq!(super::spoken_values("twenty three thousand four hundred and fifty people"), ["23450"]);
+        assert_eq!(super::spoken_values("it costs nine ninety nine"), ["9", "99"]);
+        assert_eq!(super::spoken_values("call nine one two five five five oh one nine nine"), ["9125550199", "9", "1", "2", "5", "5", "5", "1", "9", "9"]);
+        assert!(super::spoken_values("oh I see").is_empty());
+    }
+}

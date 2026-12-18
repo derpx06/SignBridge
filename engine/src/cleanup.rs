@@ -844,6 +844,15 @@ mod tests {
     }
 
     #[test]
+    fn guardrail_matches_the_shared_parity_rows() {
+        // The same file the Kotlin port (core/.../CleanupRules.kt) is tested against: one source of truth for both.
+        for line in include_str!("../../core/src/test/resources/parity/guardrail.tsv").lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            assert_eq!(guardrail(f[0], f[1]), f[2] == "true", "{line}");
+        }
+    }
+
+    #[test]
     fn guardrail_accepts_cleanup_and_rejects_invention() {
         let raw = "so um i need to send the the report by uh friday no wait make that thursday";
         assert!(guardrail(raw, "I need to send the report by Thursday."));

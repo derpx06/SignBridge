@@ -49,6 +49,7 @@ object CleanupRules {
      * lost or unspoken digits invented, or more than 2 (and > 10 %) invented words.
      */
     fun guardrail(input: String, output: String): Boolean {
+        if (!shapeOk(input, output)) return false
         val spoken = words(input).map(::normalize).toSet()
         val content = words(ruleClean(input)).map(::normalize).filter { it.isNotEmpty() }
         val written = words(output).map(::normalize).filter { it.isNotEmpty() }
@@ -57,16 +58,67 @@ object CleanupRules {
         // self-correction legitimately shortens the text, so allow much shorter output when it is formatted.
         val formatted = output.any { it in '0'..'9' || it == '@' || it == '$' || it == '%' }
         if (written.size * 10 < content.size * (if (formatted) 1 else 5)) return false
+        if (!formatted && droppedContent(input, content, written) > content.size / DROP_ALLOWANCE_DIV + 1) return false
+        // "not"/"never"/"n't" flipping is the worst thing a cleanup can do: the counts must match.
         if (negations(input) != negations(output)) return false
         if (!numbersConsistent(input, output)) return false
+        // Words a rewrite may legitimately add: "gonna" -> "going to", "its" -> "it's", "dont" -> "don't".
+        val known = spoken.map { it.replace("'", "") }.toMutableSet()
+        for ((from, to) in EXPANSIONS) if (from in spoken) known += to
         val invented = written.count { w ->
             w.codePointCount(0, w.length) >= 4 &&
                 w.none { it in '0'..'9' } &&
                 w !in spoken &&
+                w.replace("'", "") !in known &&
+                !(w.contains('\'') && w.substringBefore('\'').let { stem -> stem in known || (stem + w.substringAfterLast('\'')) in known }) &&
                 // Allow inflections/expansions formatting produces ("going" from "gonna").
                 spoken.none { s -> commonPrefix(w, s) >= 3 }
         }
         return invented <= 2 && invented * 10 <= maxOf(written.size, 10)
+    }
+
+    private val EXPANSIONS = listOf(
+        "gonna" to "going", "wanna" to "want", "gotta" to "have", "kinda" to "kind", "sorta" to "sort",
+        "lemme" to "let", "gimme" to "give", "dunno" to "know", "cause" to "because", "alot" to "lot",
+    )
+
+    /** Things a model does that are never cleanup: thinking tags, a chatty label, quotes, or the answer said twice. */
+    private fun shapeOk(raw: String, cleaned: String): Boolean {
+        val lower = cleaned.trimStart().lowercase()
+        if ("<think" in lower || "</think" in lower) return false
+        // Speech never carries quotation marks: a model that adds them is inventing.
+        if (cleaned.any { it == '"' || it == '\u201c' || it == '\u201d' }) return false
+        if (listOf("cleaned", "output:", "here is", "here's", "sure,", "sure!", "transcript:").any { lower.startsWith(it) }) {
+            // unless the speaker really began that way
+            if (!raw.trimStart().lowercase().startsWith(words(lower).firstOrNull() ?: "")) return false
+        }
+        // The second half repeats the first ("It works. It works."), unless the speaker said it twice.
+        val w = words(cleaned).map(::normalize).filter { it.isNotEmpty() }
+        if (w.size >= 12 && w.size % 2 == 0 && w.subList(0, w.size / 2) == w.subList(w.size / 2, w.size)) {
+            val s = words(raw).map(::normalize).filter { it.isNotEmpty() }
+            return s.size >= w.size && s.size / 2 > 0 && s.subList(0, s.size / 2) == s.subList(s.size / 2, s.size)
+        }
+        return true
+    }
+
+    /** Correction cues: a speaker who says one of these may legitimately lose a whole clause. */
+    private val CORRECTION_CUES = setOf("sorry", "wait", "actually", "scratch", "rather", "meant", "mean")
+    /** One lost content word is tolerated per this many content words (plus one). */
+    private const val DROP_ALLOWANCE_DIV = 8
+    /** Words a cleanup may drop without losing meaning. */
+    private val DISCOURSE = setOf(
+        "like", "know", "just", "basically", "actually", "literally", "well", "okay", "right", "kinda", "sort", "mean", "really", "very",
+        "also", "then", "yeah", "yes", "honestly", "gonna", "wanna", "gotta", "dont", "and", "but", "that", "this", "with", "the", "dot",
+        "point", "dollars", "dollar", "cents", "percent", "comma",
+    )
+
+    /** Spoken content words (4+ letters) missing from [written]; a correction cue ("no wait") excuses any loss. */
+    private fun droppedContent(raw: String, content: List<String>, written: List<String>): Int {
+        if (words(raw).map(::normalize).any { it in CORRECTION_CUES }) return 0
+        val kept = written.map { it.replace("'", "") }.toSet()
+        return content.map { it.replace("'", "") }
+            .filter { it.codePointCount(0, it.length) >= 4 && it !in FILLERS && it !in DISCOURSE && it !in NUMBER_WORDS }
+            .count { w -> w !in kept && kept.none { commonPrefix(w, it) >= 3 } }
     }
 
     /** Contractions with the apostrophe dropped (speech-to-text often does that). */
@@ -89,19 +141,39 @@ object CleanupRules {
             w in NEGATIONS || bare in NEGATED || w.endsWith("n't")
         }
 
+    /** Words that mean a number but that the value parser leaves alone: when spoken, written numbers are only checked for presence. */
+    private val LOOSE_NUMBER_WORDS = setOf("first", "second", "third", "half", "quarter", "dozen", "point", "percent")
+
     /**
-     * Digits in the output must have been spoken, either as digits or as number words; digits that
-     * were spoken as digits must survive.
+     * Numbers in the output must have been spoken, as digits or number words, with the same VALUE;
+     * digits that were spoken as digits must survive.
      */
     internal fun numbersConsistent(raw: String, cleaned: String): Boolean {
         val spoken = digitRuns(raw)
         val written = digitRuns(cleaned)
         if (spoken.any { it !in written }) return false
-        val saidNumberWords = words(raw).map(::normalize).any { it in NUMBER_WORDS }
-        return written.isEmpty() || spoken.isNotEmpty() || saidNumberWords
+        val values = NumWords.spokenValues(raw)
+        val loose = words(raw).map(::normalize).any { it in LOOSE_NUMBER_WORDS }
+        if (written.isEmpty() || loose) return written.isEmpty() || spoken.isNotEmpty() || values.isNotEmpty() || loose
+        fun known(d: String) = spoken.any { it.replace(".", "").replace(",", "") == d } ||
+            values.any { v -> v == d || (v.length >= 3 && d.length >= 3 && d in v) } ||
+            // "nine ninety nine" -> 9.99, "twenty twenty six" -> 2026: neighbouring values written together
+            values.indices.any { i -> (i + 2..minOf(i + 3, values.size)).any { j -> values.subList(i, j).joinToString("") == d } }
+        return written.all { known(it.replace(".", "").replace(",", "")) }
     }
 
-    private fun digitRuns(text: String): List<String> = Regex("[0-9]+").findAll(text).map { it.value }.toList()
+    /** "23,450" is one number; "9.99" keeps its digits in order. */
+    private fun digitRuns(t: String): List<String> {
+        val out = ArrayList<String>()
+        val cur = StringBuilder()
+        for (i in t.indices) {
+            val c = t[i]
+            val joins = (c == ',' || c == '.') && cur.isNotEmpty() && t.getOrNull(i + 1)?.let { it in '0'..'9' } == true
+            if (c in '0'..'9') cur.append(c) else if (!joins && cur.isNotEmpty()) { out.add(cur.toString()); cur.clear() }
+        }
+        if (cur.isNotEmpty()) out.add(cur.toString())
+        return out
+    }
 
     /** Keeps letters, digits and apostrophes, lower-cased (Rust: `is_alphanumeric() || '\''`). */
     internal fun normalize(word: String): String {

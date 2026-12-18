@@ -128,7 +128,8 @@ Cleanup model and memory (measured on this machine; re-measure after changing mo
   exact match, word error rate, over-editing of correct sentences, meaning changes, guardrail rejections,
   latency, RSS. Results and the model comparison are in `docs/research/cleanup-model-bakeoff.md`.
 - The guardrail (`cleanup.rs::guardrail`) treats "dont" and "don't" alike and allows number and email
-  formatting to shorten the text; keep the Kotlin copy in `core/.../CleanupRules.kt` in step (not yet done).
+  formatting to shorten the text. The Kotlin copy (`core/.../CleanupRules.kt`, `NumWords.kt`) is held to it by one
+  shared file, `core/src/test/resources/parity/guardrail.tsv`, which both the Rust tests and `ParityTest` check.
 - Release package: `engine/scripts/package-release.sh [--with-models DIR]` builds
   `dist/voicio-<version>-linux-<arch>.tar.gz` (+ .sha256): agent, worker, GNOME extension, launcher entry and a
   compiler-free `install.sh` (`--no-models`, `--no-service`, `--uninstall`) that downloads the checksum-pinned

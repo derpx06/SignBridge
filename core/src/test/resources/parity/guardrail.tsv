@@ -36,3 +36,16 @@ the total came to twenty three thousand four hundred and fifty dollars	The total
 the answer is forty two no sorry forty three	The answer is 43.	true
 send it to john dot smith at example dot com	Send it to john.smith@example.com.	true
 send the report to maria by friday and copy the whole team	Send it.	false
+send it today	<think>ok</think> Send it today.	false
+send it today	Here is the cleaned text: Send it today.	false
+he said ship it	He said "ship it".	false
+we should move the launch to thursday because the build is not ready yet	We should move the launch to Thursday because the build is not ready yet. We should move the launch to Thursday because the build is not ready yet.	false
+send the quarterly report to maria and the finance team before the board meeting	Send the report to Maria before the meeting.	false
+send it to maria sorry to priya	Send it to Priya.	true
+i think the answer is forty two	I think the answer is 43.	false
+it costs nine ninety nine	It costs $9.99.	true
+i wanna go home	I want to go home.	true
+i dont know	I don't know.	true
+the meeting is at three thirty	The meeting is at 3:30.	true
+twenty three thousand four hundred and fifty people came	23,450 people came.	true
+twenty three thousand four hundred and fifty people came	23,540 people came.	false

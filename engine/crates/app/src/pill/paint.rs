@@ -8,11 +8,17 @@
 //! (amber), problem (coral). Everything is a signed-distance shape evaluated on the CPU, so the
 //! same code runs on every OS and in tests. Sizes are points (y down).
 
-use super::model::{cell_pos, ring, tick, Frame, CELLS};
+use super::model::{cell_pos, jitter, ring, tick, Frame, BASE_H, CELLS, TEXT_LEFT};
+use super::theme::{self, Palette};
 
-pub const CAPSULE_H: f32 = 40.0;
-/// Room above the capsule for the voice ring; the shadow takes the room below.
-pub const TOP: f32 = 6.0;
+/// The capsule with one line of words; a second line makes it taller (`Frame::height`), growing upward.
+pub const CAPSULE_H: f32 = BASE_H;
+/// Room above a one-line capsule for the voice ring (a small tile; the overlay uses `RING_ROOM`).
+pub const TOP: f32 = 10.0;
+/// Transparent room round the capsule in the overlay, so the border light is never clipped: the bloom
+/// (about 22 pt), the ripples (about 20 pt) and the drop shadow (6 pt down, 20 pt soft) all fit.
+pub const RING_ROOM: f32 = 30.0;
+pub const SHADOW_ROOM: f32 = 36.0;
 
 /// The image in points (the capsule plus room for its ring and shadow) and its backing scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +26,9 @@ pub struct Target {
     pub width: f32,
     pub height: f32,
     pub scale: f32,
+    /// Points from the image's top to the top edge of a one-line capsule; its bottom edge is then at
+    /// `top + CAPSULE_H` and taller capsules grow upward from it.
+    pub top: f32,
     /// Only deepens the shadow on a dark desktop; the capsule itself is ink on both.
     pub dark: bool,
 }
@@ -30,19 +39,10 @@ impl Target {
     }
 }
 
-type Rgb = [f32; 3];
+type Rgb = theme::Rgb;
 
-const fn hex(v: u32) -> Rgb {
-    [((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0]
-}
+const SHADOW: Rgb = theme::hex(0x16130F);
 
-const INK: Rgb = hex(0x16130F);
-const ORANGE: Rgb = hex(0xFF7A45);
-const RING_ORANGE: Rgb = hex(0xF2541B);
-const NOISE: Rgb = hex(0x9FB0C2);
-const AMBER: Rgb = hex(0xFFC24B);
-const LIME: Rgb = hex(0xB8F06A);
-const CORAL: Rgb = hex(0xFF6B5B);
 
 fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -81,8 +81,6 @@ pub const PITCH: f32 = 92.0 / 11.6 * 0.32;
 const HEX: f32 = 0.9;
 pub const LATTICE_X: f32 = 26.0;
 
-const CREAM_STOPS: [Rgb; 3] = [hex(0xFFFFFF), hex(0xF1EADB), hex(0xCDBFA7)];
-const CORE_STOPS: [Rgb; 3] = [hex(0xFFC9AA), hex(0xFF7A45), hex(0xB8380B)];
 
 /// At 32 pt a strong bevel turns to mud: keep it, but gentle.
 fn flat(stops: [Rgb; 3]) -> [Rgb; 3] {
@@ -110,49 +108,60 @@ fn blend(a: Look, b: Look, t: f32) -> Look {
 }
 
 /// The design's look of cell `i` for this frame, blended between states.
-fn look(frame: &Frame, i: usize) -> Look {
+fn look(frame: &Frame, i: usize, pal: &Palette) -> Look {
     let g = ring(i);
     let (x, y) = cell_pos(i);
-    let v = frame.rings[g];
-    // The small-size variant of Honeycomb2 (a 32 pt comb): brighter rest opacities, a core that
-    // reads as orange at a glance, and inner rings that visibly swell (and warm) with the voice.
-    // A slow breath keeps it alive while quiet.
-    const REST: [f32; 4] = [1.0, 0.92, 0.78, 0.62];
-    const VOICE: [f32; 4] = [1.0, 1.0, 0.9, 0.7];
-    const REST_K: [f32; 4] = [1.15, 0.96, 0.92, 0.9];
-    const VOICE_K: [f32; 4] = [1.22, 1.02, 0.96, 0.92];
-    let breath = 0.5 + 0.5 * (std::f32::consts::TAU * frame.time / 2.4 - g as f32 * 0.5).sin();
-    let warm = if g == 1 { 0.3 + 0.55 * v } else { 0.0 }; // ring 1 carries the core's colour, more on voice
+    let v = frame.lift[i];
+    // The small-size variant of Honeycomb2 (a 32 pt comb), tuned to react: a wide rest-to-voice range
+    // (the cells swell, brighten and warm as the ripple passes) and an idle wave from the core outward
+    // so it is never still. Mirrored in extension.js `_lookOf`.
+    const REST: [f32; 4] = [1.0, 0.86, 0.68, 0.5];
+    const VOICE: [f32; 4] = [1.0, 1.0, 0.97, 0.9];
+    const REST_K: [f32; 4] = [1.12, 0.9, 0.86, 0.84];
+    const VOICE_K: [f32; 4] = [1.3, 1.1, 1.06, 1.02];
+    let wave = (std::f32::consts::TAU * frame.time / 2.4 - g as f32 * 0.9 - jitter(i) * 40.0).sin();
+    let warm = match g {
+        1 => 0.3 + 0.55 * v,
+        2 => 0.45 * v,
+        3 => 0.35 * v,
+        _ => 0.0,
+    };
     let mut l = Look {
-        k: (REST_K[g] + (VOICE_K[g] - REST_K[g]) * v) * (0.985 + 0.03 * breath * (1.0 - v)),
-        alpha: REST[g] + (VOICE[g] - REST[g]) * v,
-        stops: if g == 0 { CORE_STOPS } else { flat([0, 1, 2].map(|k| mix(CREAM_STOPS[k], CORE_STOPS[k], warm))) },
+        k: (REST_K[g] + (VOICE_K[g] - REST_K[g]) * v) * (1.0 + 0.035 * wave * (1.0 - v)),
+        alpha: (REST[g] + (VOICE[g] - REST[g]) * v + 0.06 * wave * (1.0 - v)).min(1.0),
+        stops: if g == 0 { pal.core } else { flat([0, 1, 2].map(|k| mix(pal.cream[k], pal.core[k], warm))) },
     };
     // Room noise: the rim turns slate, heard and ignored.
     if g == 3 {
-        let hush = (smooth(0.45, 0.9, frame.noise) * (1.0 - v.max(frame.rings[0])).powi(2)).clamp(0.0, 1.0);
-        l = blend(l, Look { k: 0.92, alpha: 0.8, stops: bevel(NOISE) }, hush);
+        let hush = (smooth(0.45, 0.9, frame.noise) * (1.0 - v.max(frame.lift[0])).powi(2)).clamp(0.0, 1.0);
+        l = blend(l, Look { k: 0.92, alpha: 0.8, stops: bevel(pal.hush) }, hush);
     }
     // Models loading: the comb fills in from the middle.
     if frame.warming > 0.001 {
         let lit = ((frame.warming * 1.3 - g as f32 / 3.0 * 0.45) * 3.0).clamp(0.0, 1.0);
-        l.alpha *= 0.25 + 0.75 * lit;
+        // a brighter band travels outward again and again while the models load
+        let hl = (1.0 - (g as f32 - (frame.time * 2.4).rem_euclid(5.0) + 1.0).abs() / 1.2).max(0.0);
+        l.alpha = (l.alpha * (0.25 + 0.75 * lit) + 0.3 * hl * lit).min(1.0);
+        l.k += 0.06 * hl * lit;
     }
-    // Working: a warm amber sweep circles the rim; the inside rests low.
-    let w = ((y.atan2(x) + 0.9 - frame.time * 4.0).cos() + 1.0) / 2.0;
+    // Working ("Tidying"): an amber spiral turns around the comb while the core beats.
+    let w = (((y.atan2(x) + 0.9 - frame.time * 4.0 + g as f32 * 0.75).cos() + 1.0) / 2.0).powf(1.5);
+    let beat = (frame.time * 5.0).sin();
     let working = match g {
-        0 => Look { k: 0.92, alpha: 0.9, stops: bevel(AMBER) },
-        3 => Look { k: 0.84 + 0.16 * w, alpha: 0.15 + 0.85 * w, stops: bevel(AMBER) },
-        _ => Look { k: 0.9, alpha: 0.45, stops: bevel(AMBER) },
+        0 => Look { k: 0.92 + 0.06 * beat, alpha: 0.8 + 0.2 * beat, stops: bevel(pal.amber) },
+        _ => Look { k: 0.82 + 0.2 * w, alpha: 0.14 + 0.86 * w, stops: bevel(pal.amber) },
     };
     l = blend(l, working, frame.working);
-    // Typed: seven cells form a tick, the rest fade back.
-    let typed = if tick(i) { Look { k: 1.04, alpha: 1.0, stops: bevel(LIME) } } else { Look { k: 0.88, alpha: 0.28, stops: flat(CREAM_STOPS) } };
-    l = blend(l, typed, frame.done);
+    // Typed: the tick resolves from the core outward with a small settle, the rest step back.
+    let d = (frame.done * 1.5 - g as f32 * 0.12).clamp(0.0, 1.0);
+    let pop = 0.12 * (std::f32::consts::PI * d).sin();
+    let typed = if tick(i) { Look { k: 0.88 + 0.16 * d + pop, alpha: 0.28 + 0.72 * d, stops: bevel(pal.lime) } } else { Look { k: 0.88 - 0.04 * pop, alpha: 0.28, stops: flat(pal.cream) } };
+    l = blend(l, typed, frame.done.min(1.0));
     // Low memory / adjust something: even amber, still.
-    l = blend(l, Look { k: 0.9, alpha: 0.6, stops: bevel(AMBER) }, frame.amber);
-    // Problem: calm coral.
-    blend(l, Look { k: 0.92, alpha: if g >= 2 { 0.6 } else { 0.95 }, stops: bevel(CORAL) }, frame.fail)
+    l = blend(l, Look { k: 0.9, alpha: 0.6 * (0.88 + 0.12 * (frame.time * 2.4 - g as f32 * 0.6).sin()), stops: bevel(pal.amber) }, frame.amber);
+    // Problem: calm coral, a slow pulse and no shake.
+    let pulse = 0.9 + 0.1 * (frame.time * 3.0 - g as f32 * 0.5).sin();
+    blend(l, Look { k: 0.92 + 0.02 * (frame.time * 3.0).sin(), alpha: (if g >= 2 { 0.6 } else { 0.95 }) * pulse, stops: bevel(pal.coral) }, frame.fail)
 }
 
 /// Signed distance to a pointy-top hexagon of circumradius `r`, corners rounded by `round`.
@@ -169,7 +178,24 @@ fn hexagon(x: f32, y: f32, r: f32, round: f32) -> f32 {
     (qx * qx + qy * qy).sqrt() * qy.signum() - round
 }
 
+/// Paints with the theme in use (`theme::select`).
 pub fn paint(frame: &Frame, target: &Target, out: &mut Vec<u8>) {
+    paint_with(frame, target, &theme::active(target.dark), out)
+}
+
+/// The orbiting rim highlight at this point of the outline (0..1).
+fn lobe_inner(py: f32, px: f32, hh: f32, hw: f32, orbit: f32) -> f32 {
+    (0.5 + 0.5 * (py.atan2(px * hh / hw.max(1.0)) - orbit).cos()).powi(8)
+}
+
+/// A colour with its hue turned by `deg` (a layer of light drifts a little off its neighbour's hue).
+fn shifted(c: Rgb, deg: f32, lift: f32) -> Rgb {
+    let (h, s, l) = theme::to_hsl(c);
+    mix(theme::hsl(h + deg, s, l), [1.0, 1.0, 1.0], lift)
+}
+
+/// Paints with an explicit palette (the settings previews, tests).
+pub fn paint_with(frame: &Frame, target: &Target, pal: &Palette, out: &mut Vec<u8>) {
     let (w, h) = target.pixels();
     out.clear();
     out.resize(w * h * 4, 0);
@@ -180,37 +206,162 @@ pub fn paint(frame: &Frame, target: &Target, out: &mut Vec<u8>) {
     let zoom = (0.88 + 0.12 * frame.reveal).max(0.05);
     let scale = target.scale;
     let aa = 0.75 / (scale * zoom);
-    let (hw, hh) = (frame.width / 2.0, CAPSULE_H / 2.0);
-    let cy0 = TOP + hh; // the capsule's middle, from the image's top
+    let (hw, hh) = (frame.width / 2.0, frame.height.max(CAPSULE_H) / 2.0);
+    let rad = hh.min(CAPSULE_H / 2.0); // the corners stay as round as a one-line capsule's
+    let cy0 = target.top + CAPSULE_H - hh; // the capsule's middle: its bottom edge stays put as it grows
     let shadow_alpha = if target.dark { 0.30 } else { 0.14 };
-    // A faint halo: warm with the voice while listening, lime once typed.
-    let voice_ring = 3.0 * frame.level * (1.0 - frame.working) * (1.0 - frame.done);
-    let done_ring = 2.0 * frame.done * (1.0 - frame.fail);
+    // The border light. It swells with the voice while listening and has its own steady character in
+    // the other states: amber while tidying, lime when typed, calm coral for a problem.
+    let calm = (1.0 - frame.working) * (1.0 - frame.done) * (1.0 - frame.fail) * (1.0 - frame.amber);
+    let lv = (frame.level * 2.5 + 0.4 * frame.pulse).clamp(0.0, 1.0);
+    let reduced = frame.reduced_motion;
+    // ambient motion (drift, orbit, sweeps) stops under reduced motion; the voice's own light does not
+    let t = if reduced { 0.0 } else { frame.time };
+    let lvx = (calm * lv
+        + frame.working * 0.45 * (0.8 + 0.2 * (t * 3.0).sin())
+        + frame.done * 0.5
+        + frame.fail * 0.35 * (0.7 + 0.3 * (t * 3.0).sin())
+        + frame.amber * 0.25)
+        .clamp(0.0, 1.0);
+    let hue = {
+        let mut c = pal.glow;
+        c = mix(c, pal.amber, frame.working.max(frame.amber));
+        c = mix(c, pal.lime, frame.done);
+        mix(c, pal.coral, frame.fail)
+    };
+    // Three layers of one light, each a little off the next in hue: a pale tight edge, the colour itself,
+    // and a wide bloom that leans the other way (reads as light, not as a coloured stroke).
+    let (l_edge, l_mid, l_bloom) = (shifted(hue, 7.0, 0.38), hue, shifted(hue, -16.0, 0.10));
+    let idle = if reduced { 0.5 } else { 0.5 + 0.5 * (std::f32::consts::TAU * t / 3.6).sin() };
+    let edge_on = 0.07 * idle * calm + lvx; // a faint breathing edge at rest, the full light with the voice
+    let orbit = if reduced { -1.0 } else { t * (0.8 + 1.6 * frame.working) + frame.level * 2.0 };
+    let track = frame.working.max(frame.warming); // the activity track along the bottom edge
+    let bloom_on = calm * (0.025 * idle + 0.07 * lv);
+    let sonar_on = calm * smooth(0.04, 0.2, lv) * (1.0 - frame.warming);
+    let amp = 0.8 + 5.5 * frame.level.clamp(0.0, 1.0).min(0.6) / 0.6;
+    let text_x = -hw + TEXT_LEFT - 8.0;
+    let cx0 = -hw + LATTICE_X; // the comb's middle
+    // a soft drifting pair of colour blobs: at most 6 % each, never a wash
+    let blob_a = 0.04 + 0.02 * lv;
+    let b1 = ((0.23 * t + 1.0).sin() * hw * 0.55, (0.31 * t).sin() * hh * 0.45, hw * 0.6 + 16.0);
+    let b2 = ((0.17 * t + 4.0).sin() * hw * 0.55, (0.27 * t).cos() * hh * 0.5, hw * 0.5 + 12.0);
+    // the texture: a sparse hexagonal lattice that continues the comb outward, lit by the rings
+    let ring_act = |g: i32| -> f32 {
+        let gi = g.clamp(0, 3) as usize;
+        let mut a = frame.rings[gi] * if g > 3 { (-0.5 * (g - 3) as f32).exp() } else { 1.0 };
+        a += frame.warming * (1.0 - (g as f32 - (t * 3.0).rem_euclid(14.0)).abs() / 2.0).max(0.0) * 0.8;
+        a += frame.working * (0.5 + 0.5 * (g as f32 * 0.5 - t * 4.0).sin()) * (-0.25 * (g - 3).max(0) as f32).exp() * 0.6;
+        a += (1.0 - frame.done) * frame.done * 3.0 * (-((g as f32 - frame.done * 16.0) / 3.0).powi(2)).exp();
+        a.clamp(0.0, 1.0)
+    };
 
     let mut buf = vec![[0.0f32; 4]; w * h];
     let col_x: Vec<f32> = (0..w).map(|x| ((x as f32 + 0.5) / scale - target.width / 2.0 - frame.shake) / zoom).collect();
     let row_y: Vec<f32> = (0..h).map(|y| ((y as f32 + 0.5) / scale - cy0) / zoom).collect();
+    let sqrt3 = 3f32.sqrt();
 
-    // Pass 1: shadow (0 8px 20px), the ring, the ink capsule.
+    // Pass 1: shadow (0 8px 20px), the border light, the capsule with its interior.
     for y in 0..h {
         for x in 0..w {
             let (px, py) = (col_x[x], row_y[y]);
-            let d = rounded_box(px, py, hw, hh, hh);
-            if d > 22.0 {
+            let d = rounded_box(px, py, hw, hh, rad);
+            if d > 30.0 {
                 continue;
             }
             let c = &mut buf[y * w + x];
-            let soft = rounded_box(px, py - 6.0, hw - 2.0, hh - 1.0, hh);
-            over(c, INK, shadow_alpha * (1.0 - smooth(-12.0, 14.0, soft)));
+            let soft = rounded_box(px, py - 6.0, hw - 2.0, hh - 1.0, rad);
+            over(c, SHADOW, shadow_alpha * (1.0 - smooth(-12.0, 14.0, soft)));
             if d > 0.0 {
-                if voice_ring > 0.05 {
-                    over(c, RING_ORANGE, 0.12 * (1.0 - smooth(0.0, voice_ring + 1.5, d)));
+                // wide soft bloom, the colour itself, a tight pale edge: stacked, each layer off in hue
+                let bs = 6.5 + 11.0 * edge_on;
+                over(c, l_bloom, (0.010 + 0.20 * edge_on) * (-(d / bs).powi(2)).exp());
+                let ms = 2.0 + 3.4 * edge_on;
+                over(c, l_mid, (0.05 + 0.34 * edge_on) * (-(d / ms).powi(2)).exp());
+                over(c, l_edge, (0.12 + 0.56 * edge_on) * (1.0 - smooth(0.0, 1.1 + 0.9 * edge_on, d)));
+                // the rim highlight orbits the outline and brightens with the voice
+                let lobe = (0.5 + 0.5 * (py.atan2(px * hh / hw.max(1.0)) - orbit).cos()).powi(8);
+                over(c, l_edge, (0.05 + 0.6 * edge_on) * lobe * (1.0 - smooth(0.0, 2.6, d)));
+                if !reduced {
+                    // thin outer ripple rings leave the border on voice onsets
+                    for r in &frame.ripples {
+                        if r[1] > 0.0 && r[0] < 0.8 {
+                            let a = 0.34 * r[1] * (1.0 - r[0] / 0.8).powi(2);
+                            over(c, l_bloom, a * (1.0 - smooth(0.0, 1.2, (d - r[0] * 24.0).abs())));
+                        }
+                    }
                 }
-                if done_ring > 0.05 {
-                    over(c, LIME, 0.22 * (1.0 - smooth(0.0, done_ring + 1.5, d)));
+                if frame.done > 0.05 {
+                    over(c, pal.lime, 0.2 * frame.done * (-(d / 4.0).powi(2)).exp());
                 }
             }
-            over(c, INK, cover(d, aa));
+            let inside = cover(d, aa);
+            over(c, pal.ink, inside);
+            if d < 0.0 {
+                // -- the interior: lacquer over a quiet ink, each state with its own character --
+                // soft colour blobs drifting slowly
+                for (b, colour) in [(b1, hue), (b2, l_bloom)] {
+                    let r = ((px - b.0).powi(2) + (py - b.1).powi(2)).sqrt() / b.2;
+                    if r < 1.0 {
+                        over(c, colour, blob_a * (1.0 - r * r).powi(2) * inside);
+                    }
+                }
+                // the lattice continues outward from the comb, lit by the rings
+                if px > cx0 + 14.0 {
+                    let (qf, rf) = ((sqrt3 / 3.0 * (px - cx0) - py / 3.0) / PITCH, (2.0 / 3.0 * py) / PITCH);
+                    let (mut q, mut r) = (qf.round(), rf.round());
+                    let sf = -qf - rf;
+                    let s = sf.round();
+                    let (dq, dr, ds) = ((q - qf).abs(), (r - rf).abs(), (s - sf).abs());
+                    if dq > dr && dq > ds {
+                        q = -r - s;
+                    } else if dr > ds {
+                        r = -q - s;
+                    }
+                    if ((q + 2.0 * r) as i32).rem_euclid(3) == 0 {
+                        let g = q.abs().max(r.abs()).max((q + r).abs()) as i32;
+                        let (dx, dy) = (px - (cx0 + PITCH * sqrt3 * (q + r / 2.0)), py - PITCH * 1.5 * r);
+                        let a = (0.03 * (-0.15 * g as f32).exp() + 0.16 * ring_act(g)).min(0.14);
+                        over(c, l_mid, a * cover((dx * dx + dy * dy).sqrt() - 0.75, aa) * inside);
+                    }
+                }
+                // a faint level line behind the words, wavering with the voice
+                if sonar_on > 0.01 && px > text_x {
+                    let env = smooth(text_x, text_x + 24.0, px) * (1.0 - smooth(hw - 30.0, hw - 10.0, px));
+                    let yl = amp * env * (0.7 * (px * 0.11 - t * 4.5).sin() + 0.3 * (px * 0.27 + t * 2.3).sin());
+                    over(c, l_edge, 0.12 * sonar_on * cover((py - yl).abs() - 0.45, aa) * inside);
+                }
+                // an amber sheen sweeps across while the text is tidied
+                if frame.working > 0.01 {
+                    let head = (t * 0.7).rem_euclid(2.4) * hw - 1.2 * hw;
+                    over(c, l_edge, 0.05 * frame.working * (-((px + py * 0.7 - head) / (hw * 0.25 + 8.0)).powi(2)).exp() * inside);
+                }
+                // lacquer: a soft top highlight, a bottom inner shadow, a 1 pt inner stroke
+                if py < 0.0 {
+                    over(c, [1.0, 0.96, 0.9], 0.07 * inside * (1.0 - smooth(0.0, 4.0, -d)) * (1.0 - (px / hw).abs().powi(2)));
+                    over(c, [1.0, 1.0, 1.0], 0.10 * inside * (1.0 - smooth(0.3, 1.1, (py + hh - 1.6).abs())) * (1.0 - (px / hw).abs().powi(3)));
+                } else {
+                    over(c, [0.0, 0.0, 0.0], 0.28 * inside * (1.0 - smooth(0.0, 4.5, -d)));
+                }
+                let stroke = pal.rim_alpha * 0.5 * inside * (1.0 - cover(d + 1.0, aa));
+                over(c, pal.rim, stroke);
+                over(c, l_edge, 0.22 * (0.15 + edge_on) * lobe_inner(py, px, hh, hw, orbit) * inside * (1.0 - cover(d + 1.4, aa)));
+                // a calm bloom behind the comb, never across the words
+                if bloom_on > 0.002 {
+                    let r = ((px - cx0).powi(2) + py * py).sqrt();
+                    over(c, hue, bloom_on * (1.0 - smooth(0.0, 24.0, r)) * inside);
+                }
+                // the activity track along the bottom edge: it fills while the models load and a head
+                // sweeps while the text is tidied
+                if track > 0.02 && py > hh - 4.5 && py < hh - 2.5 {
+                    let u = (px + hw) / (2.0 * hw);
+                    let head = (t * 0.9).rem_euclid(1.0);
+                    let lit = (1.0 - ((u - head).abs() / 0.16)).max(0.0);
+                    let tc = mix(pal.glow, pal.amber, frame.working);
+                    over(c, tc, 0.10 * track * inside);
+                    over(c, tc, 0.55 * frame.warming * (1.0 - smooth(frame.warming - 0.03, frame.warming, u)) * inside);
+                    over(c, pal.amber, 0.75 * track * lit * lit * inside);
+                }
+            }
         }
     }
 
@@ -227,7 +378,7 @@ pub fn paint(frame: &Frame, target: &Target, out: &mut Vec<u8>) {
             for x in x0..=x1 {
                 let d = ((x as f32 - gx).powi(2) + (y as f32 - gy).powi(2)).sqrt() / reach;
                 if d < 1.0 {
-                    over(&mut buf[y * w + x], ORANGE, glow * (1.0 - d).powi(2));
+                    over(&mut buf[y * w + x], pal.core[1], glow * (1.0 - d).powi(2));
                 }
             }
         }
@@ -235,7 +386,7 @@ pub fn paint(frame: &Frame, target: &Target, out: &mut Vec<u8>) {
     for i in 0..CELLS {
         let (ux, uy) = cell_pos(i);
         let (cx, cy) = (-hw + LATTICE_X + ux * PITCH, uy * PITCH);
-        let l = look(frame, i);
+        let l = look(frame, i, pal);
         let r = HEX * PITCH * l.k * zoom; // circumradius in points
         let round = 0.5 * r; // the design cuts each corner back 28 % of a side
         let (pxc, pyc) = to_pixel(cx, cy);
@@ -285,7 +436,7 @@ mod tests {
                 frame = model.step(now, 1.0 / 60.0);
             }
         }
-        (frame, Target { width: 360.0, height: 64.0, scale: 2.0, dark })
+        (frame, Target { width: 360.0, height: 64.0, scale: 2.0, top: TOP, dark })
     }
 
     #[test]
@@ -300,13 +451,64 @@ mod tests {
         assert_eq!(buffer[3], 0, "the corner is transparent");
     }
 
+    /// Words must stay readable over everything the interior paints (blobs, lattice, level line, sheen, track,
+    /// lacquer): the worst contrast over the text area, in every state and theme, is at least 4.5:1.
+    #[test]
+    fn words_stay_readable_over_the_whole_interior() {
+        let looks: [&[(Event, f32)]; 4] = [
+            &[(Event::Started, 1.2)],
+            &[(Event::Started, 0.5), (Event::Submitted, 0.8)],
+            &[(Event::Notice(NoticeKind::Error), 0.8)],
+            &[(Event::Notice(NoticeKind::Warn), 0.8)],
+        ];
+        for pal in [theme::ember(), theme::midnight(), theme::aurora(), theme::sakura(), theme::mono(), theme::paper()] {
+            for events in looks {
+                let (mut frame, _) = frame_after(events, true);
+                frame.width = 300.0;
+                let target = Target { width: 340.0, height: 80.0, scale: 1.0, top: 20.0, dark: !pal.light };
+                let mut buffer = Vec::new();
+                paint_with(&frame, &target, &pal, &mut buffer);
+                let (w, _) = target.pixels();
+                let mut worst = f32::MAX;
+                // the text area: right of the comb, inside the padding, the middle of the capsule
+                for y in (20 + 8)..(20 + 32) {
+                    for x in (170 - 150 + 52)..(170 + 150 - 16) {
+                        let p = &buffer[(y * w + x) * 4..][..4];
+                        let a = p[3] as f32 / 255.0;
+                        let c = [p[0] as f32 / 255.0 / a, p[1] as f32 / 255.0 / a, p[2] as f32 / 255.0 / a];
+                        worst = worst.min(theme::contrast(pal.text_dim(), c));
+                    }
+                }
+                assert!(worst >= 4.5, "{:?}: words are {worst:.2}:1 over the interior", events.last().map(|e| e.1));
+            }
+        }
+    }
+
+    #[test]
+    fn a_second_line_makes_the_capsule_taller_and_grows_upward() {
+        let (mut frame, mut target) = frame_after(&[(Event::Started, 0.8)], true);
+        target.top = 30.0;
+        target.height = 100.0;
+        let mut one = Vec::new();
+        paint(&frame, &target, &mut one);
+        frame.height = 60.0;
+        let mut two = Vec::new();
+        paint(&frame, &target, &mut two);
+        let w = target.pixels().0;
+        let solid = |b: &[u8], y: usize| b[(y * w + w / 2 + 30) * 4 + 3] > 240;
+        // one line: 40 pt from y = 30 to 70; two lines: the bottom edge stays, the top moves up 20 pt
+        let (top1, top2) = ((0..100 * 2).find(|y| solid(&one, *y)).unwrap(), (0..100 * 2).find(|y| solid(&two, *y)).unwrap());
+        let (bot1, bot2) = ((0..100 * 2).rev().find(|y| solid(&one, *y)).unwrap(), (0..100 * 2).rev().find(|y| solid(&two, *y)).unwrap());
+        assert!(top2 + 36 <= top1 && bot2.abs_diff(bot1) <= 2, "top {top1}->{top2}, bottom {bot1}->{bot2}");
+    }
+
     #[test]
     fn a_hidden_pill_paints_nothing() {
         let now = Instant::now();
         let mut model = Model::new(now);
         let frame = model.step(now, 1.0 / 60.0);
         let mut buffer = Vec::new();
-        paint(&frame, &Target { width: 360.0, height: 64.0, scale: 1.0, dark: false }, &mut buffer);
+        paint(&frame, &Target { width: 360.0, height: 64.0, scale: 1.0, top: TOP, dark: false }, &mut buffer);
         assert!(buffer.iter().all(|b| *b == 0));
     }
 
@@ -378,7 +580,7 @@ mod bench {
             frame = model.step(now, 1.0 / 60.0);
         }
         for scale in [1.0f32, 2.0, 2.3] {
-            let target = Target { width: 360.0, height: 64.0, scale, dark: true };
+            let target = Target { width: 360.0, height: 64.0, scale, top: TOP, dark: true };
             let mut buffer = Vec::new();
             let start = Instant::now();
             for _ in 0..50 {

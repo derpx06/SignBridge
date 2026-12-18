@@ -36,6 +36,9 @@ pub enum ToWorker {
         /// Decode partial text while speaking (only the live words in the pill use it; off saves most ASR CPU).
         #[serde(default = "yes")]
         partials: bool,
+        /// The user's free-text writing instructions (older agents omit it: none).
+        #[serde(default)]
+        instructions: String,
     },
     /// Finish the dictation: flush, decode, clean up, then `Done`.
     Stop,
@@ -51,6 +54,8 @@ pub enum ToWorker {
         cleanup: bool,
         #[serde(default)]
         style: String,
+        #[serde(default)]
+        instructions: String,
     },
     /// Exit now (the agent also treats closing stdin as shutdown).
     Shutdown,
@@ -61,7 +66,8 @@ pub enum ToWorker {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FromWorker {
     Ready { model: String, rss_mb: f64 },
-    Segment { id: String, text: String, start_ms: u64, end_ms: u64, is_final: bool },
+    /// `session` is the dictation it belongs to (0 from older workers: not checked).
+    Segment { id: String, text: String, start_ms: u64, end_ms: u64, is_final: bool, #[serde(default)] session: u64 },
     Done { text: String, #[serde(default)] session: u64 },
     Stats { rss_mb: f64, peak_mb: f64 },
     Error { message: String },
@@ -132,14 +138,24 @@ mod tests {
     #[test]
     fn control_and_audio_round_trip_in_order() {
         let mut wire = Vec::new();
-        write_control(&mut wire, &ToWorker::Start { cleanup: true, sample_rate: 48_000, session: 7, denoise: true, style: String::new(), partials: true }).unwrap();
+        write_control(&mut wire, &ToWorker::Start { cleanup: true, sample_rate: 48_000, session: 7, denoise: true, style: String::new(), partials: true, instructions: String::new() }).unwrap();
         write_audio(&mut wire, &[0.5, -1.0, 0.25]).unwrap();
         write_control(&mut wire, &ToWorker::Stop).unwrap();
         let mut r = Cursor::new(wire);
-        assert_eq!(read_frame(&mut r).unwrap(), Some(Frame::Control(ToWorker::Start { cleanup: true, sample_rate: 48_000, session: 7, denoise: true, style: String::new(), partials: true })));
+        assert_eq!(read_frame(&mut r).unwrap(), Some(Frame::Control(ToWorker::Start { cleanup: true, sample_rate: 48_000, session: 7, denoise: true, style: String::new(), partials: true, instructions: String::new() })));
         assert_eq!(read_frame::<_, ToWorker>(&mut r).unwrap(), Some(Frame::Audio(vec![0.5, -1.0, 0.25])));
         assert_eq!(read_frame(&mut r).unwrap(), Some(Frame::Control(ToWorker::Stop)));
         assert_eq!(read_frame::<_, ToWorker>(&mut r).unwrap(), None);
+    }
+
+    #[test]
+    fn old_and_new_requests_are_compatible() {
+        let old: ToWorker = serde_json::from_str(r#"{"type":"clean","text":"hi","session":1,"cleanup":true}"#).unwrap();
+        assert_eq!(old, ToWorker::Clean { text: "hi".into(), session: 1, cleanup: true, style: String::new(), instructions: String::new() });
+        let old: ToWorker = serde_json::from_str(r#"{"type":"start","cleanup":true,"sample_rate":16000}"#).unwrap();
+        assert!(matches!(old, ToWorker::Start { ref instructions, .. } if instructions.is_empty()));
+        let new = serde_json::to_string(&ToWorker::Clean { text: "x".into(), session: 2, cleanup: false, style: String::new(), instructions: "Use British spelling.".into() }).unwrap();
+        assert!(new.contains("British"));
     }
 
     #[test]

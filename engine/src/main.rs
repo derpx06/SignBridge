@@ -76,6 +76,8 @@ fn parse_args() -> Result<Args, String> {
             "--cpu-mode" => {
                 args.config = args.config.with_cpu_mode(&value()?);
             }
+            "--cleanup-file" => args.config.cleanup_file = value()?,
+            "--cleanup-mb" => args.config.cleanup_mb = value()?.parse().map_err(|_| "--cleanup-mb must be MB")?,
             "--provider" => args.config.provider = value()?,
             "--port" => args.port = value()?.parse().map_err(|_| "--port must be a number")?,
             "--selftest" => args.selftest = true,
@@ -592,7 +594,8 @@ fn cleanup_test(config: &EngineConfig, file: &Path, model: Option<&Path>, chat: 
     let (mut total, mut count, mut fallbacks) = (Duration::ZERO, 0, 0);
     for raw in lines.lines().filter(|l| !l.trim().is_empty()) {
         let t = Instant::now();
-        let (cleaned, said) = cleaner.clean_traced(raw, &voicio_engine::style::CleanupStyle::decode(control).resolve(raw));
+        let (st, text, _) = voicio_engine::style::CleanupStyle::decode(control).resolve_text(raw);
+        let (cleaned, said) = cleaner.clean_traced(&text, &st);
         let took = t.elapsed();
         (total, count) = (total + took, count + 1);
         fallbacks += usize::from(!cleaned.used_model);

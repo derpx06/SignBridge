@@ -28,8 +28,19 @@ pub enum Cmd {
     Toggle,
     Cancel,
     OpenSettings,
+    /// Open the app window on a page (the tray menu's History and Settings).
+    OpenPage(crate::ui::Page),
+    /// Copy the n-th recent dictation (0 = the last) to the clipboard.
+    CopyRecent(usize),
+    /// Pause or resume dictation (the tray's Pause); a paused agent ignores the shortcut and Start.
+    Pause(bool),
+    /// The user asked for an update check (never automatic); sent by the GNOME extension's D-Bus call.
+    #[allow(dead_code)]
+    CheckUpdates,
     /// Re-run the health check (a permission was just answered).
     Recheck,
+    /// Settings' Preview button: show listening, tidying and typed on the pill.
+    PreviewPill,
     ReloadConfig(Config),
     Status(Sender<Status>),
     Quit,
@@ -40,6 +51,9 @@ pub enum Msg {
     /// Global shortcut pressed (true) or released (false).
     Hotkey(bool),
     Audio(u64, Vec<f32>),
+    /// The microphone stream of capture `generation` failed (unplugged, taken over).
+    #[allow(dead_code)] // the text is for logs when a stream error needs showing
+    MicLost(u64, String),
     Worker(u64, FromWorker),
     WorkerExited(u64),
     /// The optional cloud transcript of dictation `session` (or why it failed: the local text is kept).
@@ -48,6 +62,8 @@ pub enum Msg {
     CloudLive(u64, String),
     /// Live cloud transcription of dictation `session` ended: its text, or why it failed.
     CloudLiveDone(u64, Result<String, String>),
+    /// The names of model files found damaged (and removed) after the engine failed to load.
+    ModelsDamaged(Vec<&'static str>),
 }
 
 pub struct Status {
@@ -56,6 +72,8 @@ pub struct Status {
     pub rss_mb: f64,
     pub peak_mb: f64,
     pub model: String,
+    /// Languages of the speech model chosen in the config ("English", "Hindi", ...).
+    pub language: String,
     /// The key and mode bound right now (None while the desktop has not accepted one).
     pub shortcut: Option<(String, String)>,
 }
@@ -125,6 +143,8 @@ pub struct Agent {
     started_on_worker: bool,
     stop_requested: bool,
     trim_after_dictation: bool,
+    /// The model settings changed during a dictation: unload once it ends, so the next one loads the new model.
+    reload_pending: bool,
     preview: Preview,
     last_preview: String,
     last_used: Instant,
@@ -133,7 +153,7 @@ pub struct Agent {
     /// Three-level low-memory guard (see memguard.rs), refreshed with `pressure` every 2 s.
     guard: memguard::Pressure,
     /// What the guard says about the dictation being started (see `start`).
-    guard_skips_cleanup: bool,
+    skip_reason: Option<&'static str>,
     /// Cloud transcription is on for this dictation: keep the audio so it can be sent after release.
     record_for_cloud: bool,
     audio_log: Vec<f32>,
@@ -160,8 +180,14 @@ pub struct Agent {
     stats: CaptureStats,
     phase_since: Instant,
     last_audio: Instant,
+    /// Preload at login did not happen (memory was tight): retry while idle until it does or a dictation starts.
+    preload_wanted: bool,
+    /// Last time the mic carried a voice-level signal, and the last shortcut event (key repeat counts).
+    last_voice: Instant,
+    last_key: Instant,
+    last_key_poll: Instant,
     last_level: Instant,
-    /// When a toggle last arrived (accepted or not): a held shortcut key repeats `voicio toggle`.
+    /// When a toggle was last accepted: a held shortcut key repeats `voicio toggle`.
     last_toggle: Option<Instant>,
     /// Loudness overall and per band since the last level update (feeds the pill's lattice).
     splitter: crate::pill::bands::Splitter,
@@ -194,8 +220,16 @@ impl CaptureStats {
 
 /// No audio callback for this long while listening = the microphone is not delivering.
 const MIC_SILENT_AFTER: Duration = Duration::from_secs(3);
+/// The first audio of a dictation may be slow (Bluetooth profile switch).
+const MIC_FIRST_AUDIO: Duration = Duration::from_secs(8);
 /// A held key that never reports its release (focus lost, screen locked) must not record forever.
 const MAX_HOLD: Duration = Duration::from_secs(120);
+/// A held key with no voice and no key repeat for this long has most likely lost its release event.
+const STUCK_HOLD: Duration = Duration::from_secs(30);
+/// Sample peak (about -44 dBFS) above which the mic is carrying a voice, not room noise.
+const VOICE_PEAK: f32 = 0.006;
+/// Hard stop for a recording that is not held (toggle / tap): a forgotten dictation must not run forever.
+const MAX_RECORDING: Duration = Duration::from_secs(600);
 /// The worker has this long to load models and say Ready.
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 /// Peak below this (about -50 dBFS) means the mic is effectively muted or far too quiet.
@@ -206,10 +240,11 @@ const TOGGLE_DEBOUNCE: Duration = Duration::from_millis(600);
 /// Average level above which an empty result means the input is saturated with noise, not silent.
 const LOUD_RMS_DB: f64 = -22.0;
 
-/// Held longer than this = push-to-talk (release finishes); shorter = tap to toggle.
+// Held longer than this = push-to-talk (release finishes); shorter = tap to toggle.
 
 impl Agent {
     pub fn new(config: Config, options: Options, tx: Sender<Msg>, frontend: Frontend) -> Agent {
+        crate::pill::theme::select(&config.pill_theme, &config.pill_accent);
         let trigger = Trigger::new(Mode::parse(&config.shortcut_mode));
         Agent {
             config,
@@ -229,13 +264,14 @@ impl Agent {
             started_on_worker: false,
             stop_requested: false,
             trim_after_dictation: false,
+            reload_pending: false,
             preview: Preview::default(),
             last_preview: String::new(),
             last_used: Instant::now(),
             monitor: Monitor::new(),
             pressure: false,
             guard: memguard::Pressure::Ok,
-            guard_skips_cleanup: false,
+            skip_reason: None,
             record_for_cloud: false,
             audio_log: Vec::new(),
             cloud_job: None,
@@ -252,6 +288,10 @@ impl Agent {
             stats: CaptureStats::default(),
             phase_since: Instant::now(),
             last_audio: Instant::now(),
+            preload_wanted: false,
+            last_voice: Instant::now(),
+            last_key: Instant::now(),
+            last_key_poll: Instant::now(),
             last_level: Instant::now(),
             last_toggle: None,
             splitter: crate::pill::bands::Splitter::new(48_000),
@@ -263,8 +303,17 @@ impl Agent {
         self.frontend.health(&self.config);
         if self.options.input_wav.is_none() && !self.config.onboarded {
             self.frontend.open_onboarding(&self.config);
-        } else if self.options.input_wav.is_none() && !voicio_models::can_dictate(&self.config.models_dir(), self.config.tier()) {
+        } else if self.options.input_wav.is_none() && !voicio_models::can_dictate_with(&self.config.models_dir(), self.config.tier(), self.speech_pack()) {
             self.frontend.open_models(&self.config);
+        }
+        // Load the speech engine now when there is plenty of free memory, so the first dictation of the
+        // day starts at once (it still unloads when memory gets tight or after a long idle).
+        if self.options.input_wav.is_none() && self.config.onboarded && voicio_models::can_dictate_with(&self.config.models_dir(), self.config.tier(), self.speech_pack()) {
+            if self.monitor.sample().available_mb > 3000.0 {
+                self.preload();
+            } else {
+                self.preload_wanted = true; // retried from `tick` once memory frees up
+            }
         }
         self.frontend.state(self.phase.name());
         loop {
@@ -279,6 +328,11 @@ impl Agent {
                 Ok(Msg::Hotkey(pressed)) if !self.frontend.extension_owns_shortcut() => self.hotkey(pressed),
                 Ok(Msg::Hotkey(_)) => {}
                 Ok(Msg::Audio(generation, chunk)) => self.audio(generation, chunk),
+                Ok(Msg::MicLost(generation, _)) if generation == self.capture_generation && self.phase == Phase::Listening => {
+                    self.frontend.notice(NoticeKind::Warn, "Microphone disconnected");
+                    self.stop(); // keep what was heard so far
+                }
+                Ok(Msg::MicLost(..)) => {}
                 Ok(Msg::Worker(generation, message)) => self.worker_message(generation, message),
                 Ok(Msg::WorkerExited(generation)) => self.worker_exited(generation),
                 Ok(Msg::Cloud(session, result)) => self.cloud_done(session, result),
@@ -289,6 +343,14 @@ impl Agent {
                     }
                 }
                 Ok(Msg::CloudLiveDone(session, result)) => self.live_done(session, result),
+                Ok(Msg::ModelsDamaged(names)) => {
+                    self.frontend.problem(
+                        NoticeKind::Error,
+                        "A model file is damaged",
+                        &format!("{} was damaged and has been removed. Open Voicio, Models, and download it again.", names.join(", ")),
+                    );
+                    self.frontend.open_models(&self.config);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             self.trigger_due();
@@ -308,9 +370,7 @@ impl Agent {
                 // A key held down repeats the command many times a second. Anything arriving within
                 // 600 ms of the previous toggle is that repeat, not a new press: ignore it (and keep
                 // ignoring until the key is let go).
-                let repeat = self.last_toggle.is_some_and(|t| t.elapsed() < TOGGLE_DEBOUNCE);
-                self.last_toggle = Some(Instant::now());
-                if !repeat {
+                if !toggle_repeat(&mut self.last_toggle, Instant::now()) {
                     match self.phase {
                         Phase::Idle => self.start(),
                         Phase::Listening => self.stop(),
@@ -320,6 +380,20 @@ impl Agent {
             }
             Cmd::Cancel => self.cancel(),
             Cmd::Recheck => self.frontend.health(&self.config),
+            Cmd::PreviewPill => self.frontend.preview_pill(),
+            Cmd::OpenPage(page) => self.frontend.open_page(&self.config, page),
+            Cmd::CopyRecent(n) => match crate::tray_menu::recent(n) {
+                Some(text) => self.frontend.copy_text(text),
+                None => eprintln!("voicio: no recent dictation #{n} to copy"),
+            },
+            Cmd::Pause(on) => {
+                crate::tray_menu::set_paused(on);
+                if on && self.phase != Phase::Idle {
+                    self.cancel();
+                }
+                crate::ui::refresh_tray();
+            }
+            Cmd::CheckUpdates => crate::update::spawn_check(true),
             Cmd::OpenSettings => {
                 self.frontend.health(&self.config);
                 self.frontend.open_settings(&self.config)
@@ -327,12 +401,22 @@ impl Agent {
             Cmd::ReloadConfig(config) => {
                 self.trigger.set_mode(Mode::parse(&config.shortcut_mode));
                 // A different pack or language model: the next dictation loads it (never mid-dictation).
-                let model_changed = (config.tier(), &config.speech_pack, &config.language, &config.cpu_mode)
-                    != (self.config.tier(), &self.config.speech_pack, &self.config.language, &self.config.cpu_mode);
-                if model_changed && self.phase == Phase::Idle {
-                    self.unload("the speech model was changed");
+                let model_changed = (config.tier(), &config.speech_pack, &config.language, &config.cpu_mode, config.cleanup_model_id())
+                    != (self.config.tier(), &self.config.speech_pack, &self.config.language, &self.config.cpu_mode, self.config.cleanup_model_id());
+                if (&config.pill_theme, &config.pill_accent) != (&self.config.pill_theme, &self.config.pill_accent) {
+                    crate::pill::theme::select(&config.pill_theme, &config.pill_accent);
+                    self.frontend.theme_changed(&config);
+                }
+                if config.check_updates {
+                    crate::update::start_auto();
                 }
                 self.config = config;
+                crate::ui::refresh_tray(); // history on/off changes what the menu may show
+                if model_changed && self.phase == Phase::Idle {
+                    self.unload("the speech model was changed");
+                } else if model_changed {
+                    self.reload_pending = true;
+                }
             }
             Cmd::Status(reply) => {
                 let (own_rss, own_peak) = own_rss_mb();
@@ -343,6 +427,7 @@ impl Agent {
                     rss_mb: own_rss + worker_rss,
                     peak_mb: own_peak + worker_peak,
                     model: self.model.clone(),
+                    language: self.config.speech_languages(),
                     shortcut: self.frontend.bound_shortcut(&self.config),
                 });
             }
@@ -352,6 +437,11 @@ impl Agent {
 
     fn hotkey(&mut self, pressed: bool) {
         let now = Instant::now();
+        self.last_key = now;
+        // Auto-repeat reaches us as repeated presses (about 7 a second): harmless, and not worth a log line.
+        if !(pressed && self.trigger.is_down()) {
+            eprintln!("voicio: shortcut {} ({:?})", if pressed { "pressed" } else { "released" }, self.phase);
+        }
         if pressed {
             let dictation = match self.phase {
                 Phase::Idle => Dictation::Idle,
@@ -367,18 +457,37 @@ impl Agent {
 
     /// Acts on a release whose grace period has ended (push-to-talk).
     fn trigger_due(&mut self) {
-        let action = self.trigger.due(Instant::now());
+        let now = Instant::now();
+        // Self-heal for a lost key-up: while the key is believed down, look at the real key state.
+        if self.trigger.is_down() && self.options.input_wav.is_none() && now.duration_since(self.last_key_poll) >= Duration::from_millis(250) {
+            self.last_key_poll = now;
+            if let Some(down) = crate::modifiers::chord_down(&self.config.shortcut) {
+                let was_down = self.trigger.is_down();
+                self.trigger.poll(now, down);
+                if was_down && !self.trigger.is_down() {
+                    eprintln!("voicio: shortcut release was lost; key is up, releasing");
+                }
+            }
+        }
+        let action = self.trigger.due(now);
         self.act(action);
     }
 
     fn act(&mut self, action: TriggerAction) {
+        if action != TriggerAction::None {
+            eprintln!("voicio: shortcut action {action:?}");
+        }
         match action {
             TriggerAction::Start => self.start(),
             TriggerAction::Stop => self.stop(),
             TriggerAction::Discard => {
-                self.cancel();
+                // whatever the phase, a discarded press must leave the capsule idle, never stuck
+                if self.phase != Phase::Idle {
+                    self.cancel();
+                }
                 self.frontend.notice(NoticeKind::Warn, "Hold the key while you speak");
             }
+            TriggerAction::Busy if self.trigger.has_queued() => {} // keeps listening the moment it is ready
             TriggerAction::Busy => self.frontend.notice(NoticeKind::Warn, "One moment…"),
             TriggerAction::None => {}
         }
@@ -389,7 +498,7 @@ impl Agent {
         if self.config.replacements.is_empty() {
             return text.to_string();
         }
-        crate::replacements::ReplacementSet::new(&self.config.replacements).replace(text)
+        crate::replacements::ReplacementSet::cached(&self.config.replacements).replace(text)
     }
 
     fn set_phase(&mut self, phase: Phase) {
@@ -397,6 +506,12 @@ impl Agent {
             self.phase = phase;
             self.phase_since = Instant::now();
             self.frontend.state(phase.name());
+            if phase == Phase::Idle && std::mem::take(&mut self.reload_pending) {
+                self.unload("the speech model was changed during a dictation");
+            }
+            if phase == Phase::Idle && self.trigger.take_queued(Instant::now()) {
+                self.start();
+            }
         }
     }
 
@@ -404,11 +519,15 @@ impl Agent {
         if self.phase != Phase::Idle {
             return;
         }
+        if crate::tray_menu::paused() {
+            self.frontend.notice(NoticeKind::Warn, "Voicio is paused");
+            return;
+        }
         if !policy::may_start(&self.crashes, Instant::now()) {
             self.frontend.problem(NoticeKind::Error, "Speech engine keeps crashing", "The speech engine keeps crashing; try again in a minute.");
             return;
         }
-        if !voicio_models::can_dictate(&self.config.models_dir(), self.config.tier()) {
+        if !voicio_models::can_dictate_with(&self.config.models_dir(), self.config.tier(), self.speech_pack()) {
             if self.cloud_key().is_some() {
                 return self.start_cloud_only(); // "fallback" (or "always") cloud mode covers a missing pack
             }
@@ -417,15 +536,15 @@ impl Agent {
             return;
         }
         // Low-memory guard (docs/research/low-memory.md): never make the computer thrash.
+        self.preload_wanted = false;
+        self.skip_reason = None; // decided again for every dictation: a past low-memory moment never sticks
         match memguard::advice(self.guard, self.config.tier()) {
-            memguard::Action::Proceed => self.guard_skips_cleanup = false,
+            memguard::Action::Proceed => {}
             memguard::Action::SkipCleanupModel => {
-                eprintln!("voicio: low memory, using rule-based clean-up for this dictation");
-                self.frontend.notice(NoticeKind::Warn, "Low memory: basic clean-up this time");
-                self.guard_skips_cleanup = true;
+                self.frontend.notice(NoticeKind::Warn, "Basic clean-up this time: low memory");
+                self.skip_reason = Some("low memory");
             }
             memguard::Action::UnloadAfterUse => {
-                self.guard_skips_cleanup = false;
                 self.trim_after_dictation = true; // free the models as soon as this dictation is typed
             }
             memguard::Action::RefuseWithNotice(text) => {
@@ -439,6 +558,9 @@ impl Agent {
             Ok((capture, rate)) => {
                 self.capture = Some(capture);
                 self.capture_rate = rate;
+                if audio::chosen_missing(&self.config.input_device) {
+                    self.frontend.notice(NoticeKind::Warn, "Chosen microphone not connected, using the system default");
+                }
                 self.frontend.warming(true); // cleared as soon as the speech engine is ready
             }
             Err(e) => {
@@ -448,6 +570,7 @@ impl Agent {
         }
         if let Err(e) = self.ensure_worker() {
             self.capture = None;
+            self.frontend.warming(false);
             self.frontend.error(&e);
             return;
         }
@@ -458,6 +581,8 @@ impl Agent {
         self.record_for_cloud = self.config.cloud_mode == "always" && self.cloud_key().is_some();
         self.stats = CaptureStats::default();
         self.last_audio = Instant::now();
+        self.last_voice = Instant::now();
+        self.last_key = Instant::now();
         self.last_preview.clear();
         self.pending.clear();
         self.pending_samples = 0;
@@ -468,15 +593,30 @@ impl Agent {
         self.start_live();
     }
 
+    fn preload(&mut self) {
+        self.preload_wanted = false;
+        if let Err(e) = self.ensure_worker() {
+            eprintln!("voicio: could not preload the speech engine: {e}");
+        }
+        self.last_used = Instant::now();
+    }
+
     /// The optional speech pack in use: the one chosen in the library, or Hindi when the language is
     /// Hindi. Only packs that are installed and that the engine can run count.
     fn speech_pack(&self) -> Option<&'static voicio_models::Model> {
-        let id = match (self.config.speech_pack.as_str(), self.config.language.as_str()) {
-            ("", "hi") => "indic-hi",
-            ("", _) => return None,
-            (id, _) => id,
-        };
-        voicio_models::model(id).filter(|m| m.optional && m.engine_ready && voicio_models::status(&self.config.models_dir(), m) == voicio_models::Status::Installed)
+        self.config.chosen_speech()
+    }
+
+    /// Re-hashes the installed models off-thread; damaged files are deleted and reported as `ModelsDamaged`.
+    fn check_model_files(&self) {
+        let (dir, tier, pack, tx) = (self.config.models_dir(), self.config.tier(), self.speech_pack(), self.tx.clone());
+        std::thread::spawn(move || {
+            let models: Vec<_> = tier.models().chain(pack).collect();
+            let damaged = voicio_models::remove_damaged(&dir, &models);
+            if !damaged.is_empty() {
+                let _ = tx.send(Msg::ModelsDamaged(damaged));
+            }
+        });
     }
 
     fn ensure_worker(&mut self) -> Result<(), String> {
@@ -491,11 +631,16 @@ impl Agent {
         let budget = if tier == voicio_models::Tier::Quality { 3000 } else { 1024u32.saturating_sub(crate::memory::own_rss_mb().0.ceil() as u32 + 24) };
         // An installed optional pack (e.g. Hindi) replaces the tier's English speech model.
         let pack = self.speech_pack();
+        // Choosing a bigger cleanup model is an explicit trade: the budget grows by what it needs beyond S1-mini.
+        let chosen = self.config.cleanup_model_entry();
+        let budget = if chosen.id == "s1-mini" { budget } else { budget + chosen.ram_mb.saturating_sub(420) };
         let (asr_dir, budget, language) = match pack {
-            Some(m) => (m.files()[0].path.rsplit_once('/').map_or(m.files()[0].path, |(d, _)| d), budget.max(m.ram_mb + 100), if self.config.language == "auto" { "" } else { self.config.language.as_str() }),
+            Some(m) => (m.files()[0].path.rsplit_once('/').map_or(m.files()[0].path, |(d, _)| d), budget.max(m.ram_mb + if self.config.cleanup { chosen.ram_mb + 150 } else { 100 }), if self.config.language == "auto" { "" } else { self.config.language.as_str() }),
             None => (voicio_models::speech_dir(tier), budget, ""),
         };
-        let worker = Worker::spawn(&binary, &self.config.models_dir(), asr_dir, budget, &self.config.cpu_mode, language, self.generation, self.tx.clone())
+        // S1-mini keeps its own loader (empty file); any other cleanup model is passed as its GGUF plus memory need.
+        let cleanup = if chosen.id == "s1-mini" { ("", 0) } else { (voicio_models::cleanup_file(chosen), chosen.ram_mb) };
+        let worker = Worker::spawn(&binary, &self.config.models_dir(), asr_dir, budget, &self.config.cpu_mode, language, cleanup, self.generation, self.tx.clone())
             .map_err(|e| e.to_string())?;
         self.worker = Some(worker);
         Ok(())
@@ -507,13 +652,28 @@ impl Agent {
         if self.phase == Phase::Idle || self.started_on_worker {
             return;
         }
+        if !self.worker.as_ref().is_some_and(|w| w.ready) {
+            return;
+        }
         self.frontend.warming(false);
         let (cleanup, style) = (self.cleanup_on(), self.style_line());
+        if let Some(why) = self.cleanup_skip_reason() {
+            eprintln!("voicio: rule-based clean-up for this dictation ({why})"); // once per dictation
+        }
         let rate = self.capture_rate;
         let Some(worker) = self.worker.as_mut().filter(|w| w.ready) else { return };
-        let mut ok = worker.send(&ToWorker::Start { cleanup, sample_rate: rate, session: self.session, denoise: self.config.noise_reduction, partials: self.config.live_text, style });
+        let mut ok = worker.send(&ToWorker::Start { cleanup, sample_rate: rate, session: self.session, denoise: self.config.noise_reduction, partials: self.config.live_text, style, instructions: self.config.cleanup_instructions.clone() });
+        // Replayed in big frames: up to 60 s of small chunks would overflow the writer's queue.
+        let mut batch: Vec<f32> = Vec::new();
         for chunk in self.pending.drain(..) {
-            ok &= worker.audio(&chunk);
+            batch.extend_from_slice(&chunk);
+            if batch.len() >= 1 << 18 {
+                ok &= worker.audio(&batch);
+                batch.clear();
+            }
+        }
+        if !batch.is_empty() {
+            ok &= worker.audio(&batch);
         }
         self.pending_samples = 0;
         if self.stop_requested {
@@ -522,14 +682,27 @@ impl Agent {
         self.started_on_worker = ok;
     }
 
+    /// Why the clean-up model is not used for the dictation being started (None = it is used).
+    /// Evaluated afresh for every dictation, so nothing stays off once the cause is gone.
+    fn cleanup_skip_reason(&self) -> Option<&'static str> {
+        if !self.config.cleanup {
+            None
+        } else if !voicio_models::cleanup_model_installed(&self.config.models_dir(), self.config.cleanup_model_id()) {
+            Some("clean-up model not installed")
+        } else if let Some(r) = self.skip_reason {
+            Some(r)
+        } else if self.pressure {
+            Some("low memory")
+        } else if !self.config.speech_is_english() {
+            Some("non-English speech model")
+        } else {
+            None
+        }
+    }
+
     /// Whether this dictation is polished by the cleanup model (or only by rules).
     fn cleanup_on(&self) -> bool {
-        self.config.cleanup
-            && self.config.tier().cleanup()
-            && voicio_models::cleanup_installed(&self.config.models_dir())
-            && !self.pressure
-            && !self.guard_skips_cleanup
-            && self.speech_pack().is_none_or(|m| m.languages.split(',').all(|l| l.trim().eq_ignore_ascii_case("english") || l.trim() == "en"))
+        self.config.cleanup && self.cleanup_skip_reason().is_none()
     }
 
     /// The cleanup style as the worker reads it: `styling,structure,context[,novoice]`.
@@ -544,7 +717,10 @@ impl Agent {
             return; // late audio from a stopped capture
         }
         self.last_audio = Instant::now();
-        self.stats.add(&chunk);
+        self.stats.add(&chunk); // the mic's own level, for the diagnostics
+        if chunk.iter().any(|s| s.abs() > VOICE_PEAK) {
+            self.last_voice = Instant::now();
+        }
         if let Some(live) = &self.live_audio {
             if live.try_send(crate::cloud::resample_16k(&chunk, self.capture_rate)).is_err() {
                 // the network cannot keep up (or the stream ended): never use a stream that missed audio
@@ -565,7 +741,7 @@ impl Agent {
         // The level is the RMS of everything heard since the last update (about 50 ms), not of one
         // short callback chunk, so the pill's bars do not twitch with the buffer size.
         self.splitter.feed(&chunk);
-        if self.last_level.elapsed() >= Duration::from_millis(50) {
+        if self.last_level.elapsed() >= Duration::from_millis(25) {
             self.last_level = Instant::now();
             let bands = self.splitter.take();
             let rms = bands.level;
@@ -577,8 +753,9 @@ impl Agent {
             return; // no worker: the whole recording is in `audio_log`
         }
         if self.started_on_worker {
-            if let Some(worker) = self.worker.as_mut() {
-                worker.audio(&chunk);
+            if self.worker.as_mut().is_some_and(|w| !w.audio(&chunk) && w.stalled) {
+                self.frontend.notice(NoticeKind::Warn, "Speech engine stalled");
+                self.recover_from_stall(); // never wait on a worker that has stopped reading
             }
             return;
         }
@@ -612,10 +789,9 @@ impl Agent {
             }
             return;
         }
-        if self.started_on_worker {
-            if let Some(worker) = self.worker.as_mut() {
-                worker.send(&ToWorker::Stop);
-            }
+        if self.started_on_worker && self.worker.as_mut().is_some_and(|w| !w.send(&ToWorker::Stop) && w.stalled) {
+            self.frontend.notice(NoticeKind::Warn, "Speech engine stalled");
+            self.recover_from_stall();
         }
     }
 
@@ -624,12 +800,17 @@ impl Agent {
             return;
         }
         self.capture = None;
-        if self.started_on_worker {
-            if let Some(worker) = self.worker.as_mut() {
-                worker.send(&ToWorker::Cancel);
+        let stalled = self.started_on_worker && self.worker.as_mut().is_some_and(|w| !w.send(&ToWorker::Cancel) && w.stalled);
+        self.reset_dictation();
+        if stalled {
+            // it still holds the dropped session and never reads: kill it, the next dictation starts a new one
+            if let Some(worker) = self.worker.take() {
+                self.expected_exit = Some(worker.generation);
+                drop(worker); // kills and reaps
+                self.model = "not loaded".into();
+                self.frontend.models("Speech models not loaded");
             }
         }
-        self.reset_dictation();
     }
 
     fn reset_dictation(&mut self) {
@@ -667,8 +848,9 @@ impl Agent {
                 self.frontend.models(&format!("Models loaded · {rss_mb:.0} MB"));
                 self.begin_on_worker();
             }
-            FromWorker::Segment { id, text, is_final, .. } => {
-                if self.phase == Phase::Idle {
+            FromWorker::Segment { id, text, is_final, session, .. } => {
+                // session 0 = an older worker that does not say: accepted; otherwise a late segment of a cancelled dictation is dropped
+                if self.phase == Phase::Idle || (session != 0 && session != self.session) {
                     return;
                 }
                 self.preview.update(id, text, is_final);
@@ -718,7 +900,20 @@ impl Agent {
                     worker.peak_mb = peak_mb;
                 }
             }
+            // The optional extras failing (clean-up model, speaker labels) must not kill a dictation
+            // whose speech recognition is fine: warn and carry on with the rule-based tidy-up.
+            FromWorker::Error { message }
+                if message.starts_with("low memory: text cleanup") || message.starts_with("text cleanup unavailable") || message.starts_with("speaker diarization") =>
+            {
+                let why = if message.starts_with("low memory") { "low memory" } else { "clean-up model unavailable" };
+                eprintln!("voicio: basic clean-up for this dictation ({why}): {message}");
+                self.frontend.notice(NoticeKind::Warn, if why == "low memory" { "Basic clean-up this time: low memory" } else { "Basic clean-up this time: model unavailable" });
+                self.skip_reason = Some(why);
+            }
             FromWorker::Error { message } => {
+                if self.worker.as_ref().is_some_and(|w| !w.ready) {
+                    self.check_model_files();
+                }
                 self.frontend.problem(NoticeKind::Error, "Speech engine error", &message);
                 if self.phase != Phase::Idle {
                     self.recover_from_stall(); // the session is gone; never wait for a Done that won't come
@@ -731,10 +926,12 @@ impl Agent {
     fn finish(&mut self, text: String) {
         if text.trim().is_empty() {
             let (short, long) = self.nothing_heard();
+            self.frontend.done("", false); // clears a live preedit
             self.frontend.problem(NoticeKind::Warn, short, &long);
         } else {
             let text = self.polish(&text);
-            self.frontend.done(&text);
+            let basic = !self.cleanup_on();
+            self.frontend.done(&text, basic);
         }
         self.reset_dictation();
         if std::mem::take(&mut self.trim_after_dictation) {
@@ -770,6 +967,8 @@ impl Agent {
         self.record_for_cloud = true;
         self.stats = CaptureStats::default();
         self.last_audio = Instant::now();
+        self.last_voice = Instant::now();
+        self.last_key = Instant::now();
         self.last_preview.clear();
         self.pending.clear();
         self.pending_samples = 0;
@@ -876,7 +1075,7 @@ impl Agent {
             Ok(text) => {
                 let (cleanup, style) = (self.cleanup_on(), self.style_line());
                 if let Some(worker) = self.worker.as_mut().filter(|w| w.ready && !self.cloud_only) {
-                    if worker.send(&ToWorker::Clean { text: text.clone(), session, cleanup, style }) {
+                    if worker.send(&ToWorker::Clean { text: text.clone(), session, cleanup, style, instructions: self.config.cleanup_instructions.clone() }) {
                         self.cloud_job = Some((session, local, true));
                         return;
                     }
@@ -899,9 +1098,13 @@ impl Agent {
         if self.worker.as_ref().is_none_or(|w| w.generation != generation) {
             return;
         }
+        let never_loaded = self.worker.as_ref().is_some_and(|w| !w.ready);
         drop(self.worker.take()); // reaps the process
         if self.expected_exit.take() == Some(generation) {
             return;
+        }
+        if never_loaded {
+            self.check_model_files(); // died while loading: a truncated or corrupt file is the usual cause
         }
         self.crashes.push(Instant::now());
         self.crashes.retain(|t| t.elapsed() < Duration::from_secs(60));
@@ -912,7 +1115,7 @@ impl Agent {
             self.capture = None;
             let text = self.preview.text();
             if !text.is_empty() {
-                self.frontend.done(&text);
+                self.frontend.done(&text, true);
             }
             self.frontend.problem(NoticeKind::Error, "Speech engine stopped", "The speech engine stopped unexpectedly; your text so far was kept.");
             self.reset_dictation();
@@ -935,6 +1138,11 @@ impl Agent {
                     self.stats.rms_db()
                 ),
             )
+        } else if self.stats.peak_db() < -22.0 {
+            (
+                "Microphone is too quiet",
+                format!("Heard almost nothing (peak {:.0} dBFS). Raise the microphone's input volume in your Sound settings, or speak closer.", self.stats.peak_db()),
+            )
         } else {
             ("Didn't catch that", "No speech recognised. Try speaking closer to the microphone.".into())
         }
@@ -954,12 +1162,29 @@ impl Agent {
         match self.phase {
             Phase::Idle => {}
             Phase::Listening => {
-                if self.options.input_wav.is_none() && self.last_audio.elapsed() > MIC_SILENT_AFTER {
+                // A Bluetooth headset can take a few seconds to deliver its first buffer.
+                let grace = if self.stats.samples == 0 { MIC_FIRST_AUDIO } else { MIC_SILENT_AFTER };
+                if self.options.input_wav.is_none() && self.last_audio.elapsed() > grace {
                     self.frontend.problem(NoticeKind::Warn, "Microphone is silent", "The microphone is not delivering audio. Check the input device.");
-                    self.cancel();
-                } else if self.trigger.holding() && self.phase_since.elapsed() > MAX_HOLD {
+                    self.trigger.forget_hold(); // the key may be long up (or its release lost): the next press must work
+                    if self.stats.samples > 0 {
+                        self.stop(); // it went quiet mid-sentence: keep what was heard
+                    } else {
+                        self.cancel();
+                    }
+                } else if !self.trigger.holding() && limit_reached(false, self.phase_since.elapsed()) {
+                    self.frontend.problem(NoticeKind::Warn, "Time limit reached", "Recording stopped after ten minutes. Your text so far is kept.");
+                    self.trigger.reset();
+                    self.stop();
+                } else if self.trigger.holding() && self.last_voice.max(self.last_key).max(self.phase_since).elapsed() > STUCK_HOLD {
+                    self.frontend.problem(NoticeKind::Warn, "Key release missed: typing what I heard", "The shortcut looked held for 30 seconds with nobody speaking, so its release was probably lost. Recording stopped; what was heard is typed.");
+                    self.trigger.reset();
+                    self.trigger.forget_hold();
+                    self.stop();
+                } else if self.trigger.holding() && limit_reached(true, self.phase_since.elapsed()) {
                     self.frontend.problem(NoticeKind::Warn, "Time limit reached", "The shortcut was held for two minutes, so recording stopped. Your text so far is kept.");
                     self.trigger.reset();
+                    self.trigger.forget_hold(); // the release never came; the next press must work
                     self.stop();
                 } else if !self.started_on_worker && !self.cloud_only && self.phase_since.elapsed() > READY_TIMEOUT {
                     self.frontend.problem(NoticeKind::Error, "Speech engine didn't start", "The speech engine did not start (are the models installed?).");
@@ -998,6 +1223,9 @@ impl Agent {
             };
             let loaded = if self.worker.is_some() { 0.0 } else { cold_start_mb };
             self.guard = memguard::classify(&snap, loaded, &limits, self.guard);
+            if self.preload_wanted && self.phase == Phase::Idle && self.worker.is_none() && memory.available_mb > 3000.0 {
+                self.preload();
+            }
         }
         let idle_limit = Duration::from_secs_f64(self.config.idle_unload_minutes.clamp(0.05, 1440.0) * 60.0);
         let action = policy::decide(
@@ -1025,9 +1253,49 @@ impl Agent {
     }
 }
 
+/// True when this toggle is a key repeat of the previous one. Repeats keep the window open, so a key that
+/// stays down never flips the dictation back off until it is let go.
+fn toggle_repeat(last: &mut Option<Instant>, now: Instant) -> bool {
+    let repeat = last.is_some_and(|t| now.saturating_duration_since(t) < TOGGLE_DEBOUNCE);
+    *last = Some(now);
+    repeat
+}
+
+/// A held key stops at `MAX_HOLD`, any other recording at `MAX_RECORDING`.
+fn limit_reached(holding: bool, elapsed: Duration) -> bool {
+    elapsed > if holding { MAX_HOLD } else { MAX_RECORDING }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Preview;
+    use super::*;
+
+    #[test]
+    fn toggle_debounce_does_not_extend_on_rejected_repeats() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut last = None;
+        assert!(!toggle_repeat(&mut last, ms(0)));
+        assert!(toggle_repeat(&mut last, ms(300)));
+        assert!(toggle_repeat(&mut last, ms(500)));
+        assert!(toggle_repeat(&mut last, ms(900))); // 400 ms after the last repeat: still the held key
+        assert!(!toggle_repeat(&mut last, ms(1600))); // a real second press
+    }
+
+    #[test]
+    fn recording_limits() {
+        assert!(!limit_reached(false, Duration::from_secs(599)));
+        assert!(limit_reached(false, Duration::from_secs(601)));
+        assert!(limit_reached(true, Duration::from_secs(121)));
+        assert!(!limit_reached(false, Duration::from_secs(121)));
+    }
+
+    #[test]
+    fn segment_wire_format_accepts_old_workers_without_session() {
+        let old = r#"{"type":"segment","id":"u0","text":"hi","start_ms":0,"end_ms":1,"is_final":false}"#;
+        let m: FromWorker = serde_json::from_str(old).unwrap();
+        assert!(matches!(m, FromWorker::Segment { session: 0, .. }));
+    }
 
     #[test]
     fn preview_replaces_partials_and_keeps_finals_in_order() {

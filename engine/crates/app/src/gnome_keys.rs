@@ -66,12 +66,47 @@ fn dump(path: &str) -> String {
     Command::new("dconf").args(["dump", path]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
-/// The slot already running `voicio toggle` (an older install may have made one), else ours.
-fn our_slot(list: &str) -> String {
-    for path in list.split('\'').skip(1).step_by(2) {
+/// Paths in a gsettings string list: `['a', 'b']`, `@as []`, either quote style; deduped, in order.
+fn parse_list(list: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut chars = list.chars();
+    while let Some(c) = chars.next() {
+        if c == '\'' || c == '"' {
+            let item: String = chars.by_ref().take_while(|&d| d != c).collect();
+            if !item.is_empty() && !out.contains(&item) {
+                out.push(item);
+            }
+        }
+    }
+    out
+}
+
+/// The command we want a slot to run, as the plain string gsettings stores.
+fn our_command() -> Result<String, String> {
+    let local = directories::BaseDirs::new().map(|d| d.home_dir().join(".local/bin/voicio")).filter(|p| p.is_file());
+    let exe = match local {
+        Some(p) => p.display().to_string(),
+        None => {
+            let e = std::env::current_exe().map_err(|e| e.to_string())?.display().to_string();
+            e.strip_suffix(" (deleted)").unwrap_or(&e).to_string()
+        }
+    };
+    Ok(format!("'{exe}' toggle"))
+}
+
+/// `gsettings get ... command` prints the string quoted; true when it is exactly `want`.
+fn is_ours(printed: &str, want: &str) -> bool {
+    let p = printed.trim();
+    let inner = p.strip_prefix('"').and_then(|x| x.strip_suffix('"')).or_else(|| p.strip_prefix('\'').and_then(|x| x.strip_suffix('\'')));
+    inner == Some(want)
+}
+
+/// The slot already running our command, else ours.
+fn our_slot(list: &[String], want: &str) -> String {
+    for path in list {
         let schema = format!("{SCHEMA}.custom-keybinding:{path}");
-        if gsettings(&["get", &schema, "command"]).is_ok_and(|c| c.contains("voicio") && c.contains("toggle")) {
-            return path.to_string();
+        if gsettings(&["get", &schema, "command"]).is_ok_and(|c| is_ours(&c, want)) {
+            return path.clone();
         }
     }
     SLOT.to_string()
@@ -81,6 +116,31 @@ fn our_slot(list: &str) -> String {
 pub struct Installed {
     pub key: String,
     pub note: Option<String>,
+}
+
+/// Removes keybindings an older Voicio (or Whispr) left that run `voicio toggle`: with the desktop's
+/// shortcut service bound they would fire on every key repeat and flip dictation on and off.
+pub fn retire() {
+    let Ok(printed) = gsettings(&["get", SCHEMA, LIST_KEY]) else { return };
+    let list = parse_list(&printed);
+    let keep: Vec<String> = list
+        .iter()
+        .filter(|slot| {
+            let base = format!("{SCHEMA}.custom-keybinding:{slot}");
+            let command = gsettings(&["get", &base, "command"]).unwrap_or_default();
+            let name = gsettings(&["get", &base, "name"]).unwrap_or_default();
+            let ours = name.contains(NAME) || command.contains("whispr toggle") || (command.contains("voicio") && command.contains("toggle"));
+            if ours {
+                let _ = std::process::Command::new("dconf").args(["reset", "-f", slot.as_str()]).status();
+            }
+            !ours
+        })
+        .cloned()
+        .collect();
+    if keep.len() != list.len() {
+        let new = format!("[{}]", keep.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", "));
+        let _ = gsettings(&["set", SCHEMA, LIST_KEY, &new]);
+    }
 }
 
 /// Makes sure a GNOME keybinding runs `voicio toggle`: on `shortcut`, or on the first free key from
@@ -98,15 +158,17 @@ pub fn ensure(shortcut: &str) -> Result<Installed, String> {
     });
     let Some(pick) = pick else { return Err(format!("{shortcut} is already used by another app")) };
     let note = owner.map(|(asked, other)| format!("{asked} is already used by {other}, so Voicio uses {pick} (tap to start, tap to stop)."));
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let list = gsettings(&["get", SCHEMA, LIST_KEY])?;
-    let slot = our_slot(&list);
+    let want = our_command()?;
+    let mut list = parse_list(&gsettings(&["get", SCHEMA, LIST_KEY])?);
+    let slot = our_slot(&list, &want);
     let base = format!("{SCHEMA}.custom-keybinding:{slot}");
+    // Fill the slot first, then list it, so GNOME never sees an empty keybinding.
     gsettings(&["set", &base, "name", NAME])?;
-    gsettings(&["set", &base, "command", &format!("{} toggle", exe.display())])?;
+    gsettings(&["set", &base, "command", &want])?;
     gsettings(&["set", &base, "binding", &accel(pick)])?;
     if !list.contains(&slot) {
-        let new = if list.contains("@as []") || list.trim() == "[]" { format!("['{slot}']") } else { format!("{}, '{slot}']", list.trim_end_matches(']')) };
+        list.push(slot);
+        let new = format!("[{}]", list.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", "));
         gsettings(&["set", SCHEMA, LIST_KEY, &new])?;
     }
     Ok(Installed { key: pick.to_string(), note })
@@ -130,5 +192,20 @@ mod tests {
         let d2 = "[other]\nbinding='<Alt><Super>space'\n";
         assert_eq!(conflict("<Super><Alt>space", d2).as_deref(), Some("other"));
         assert_eq!(conflict("F10", dump), None);
+    }
+
+    #[test]
+    fn list_parsing_handles_empty_dupes_and_quotes() {
+        assert!(parse_list("@as []").is_empty());
+        assert!(parse_list("[]").is_empty());
+        assert_eq!(parse_list("['/a/custom0/', \"/b/voicio/\", '/a/custom0/']"), vec!["/a/custom0/", "/b/voicio/"]);
+    }
+
+    #[test]
+    fn only_an_exact_command_is_ours() {
+        let want = "'/home/u/.local/bin/voicio' toggle";
+        assert!(is_ours("\"'/home/u/.local/bin/voicio' toggle\"", want));
+        assert!(!is_ours("'notify-send voicio toggle'", want));
+        assert!(!is_ours("\"'/home/u/.local/bin/voicio' toggle --x\"", want));
     }
 }

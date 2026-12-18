@@ -13,13 +13,20 @@ use std::time::Duration;
 
 pub enum Capture {
     Mic(#[allow(dead_code)] Stream),
+    /// A `parec` process reading one named PipeWire/Pulse input.
+    Source(std::process::Child),
     File(Arc<AtomicBool>),
 }
 
 impl Drop for Capture {
     fn drop(&mut self) {
-        if let Capture::File(stop) = self {
-            stop.store(true, Ordering::Relaxed);
+        match self {
+            Capture::File(stop) => stop.store(true, Ordering::Relaxed),
+            Capture::Source(child) => {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            Capture::Mic(_) => {}
         }
     }
 }
@@ -37,30 +44,167 @@ fn real(d: &cpal::DeviceDescription) -> bool {
     !cfg!(target_os = "linux") || d.driver().is_some_and(|p| p.starts_with("sysdefault:"))
 }
 
+/// One PipeWire/PulseAudio input: the name shown to the user and the node that captures it.
+#[derive(Debug, PartialEq)]
+struct Source {
+    description: String,
+    node: String,
+}
+
+/// Parses `pactl --format=json list sources`, skipping the "monitor" of each speaker output.
+fn parse_sources(json: &str) -> Vec<Source> {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
+    items
+        .iter()
+        .filter_map(|s| {
+            let node = s["name"].as_str()?;
+            let description = s["description"].as_str().filter(|d| !d.is_empty()).unwrap_or(node);
+            (!node.ends_with(".monitor")).then(|| Source { description: description.into(), node: node.into() })
+        })
+        .collect()
+}
+
+/// Runs `pactl` with a one-second limit (a hung sound server must not freeze the agent).
+fn pactl(args: &[&str]) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let mut child = std::process::Command::new("pactl")
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(out) = out.as_mut() {
+            let _ = std::io::Read::read_to_string(out, &mut text);
+        }
+        text
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(1);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return reader.join().ok(),
+            Ok(Some(_)) | Err(_) => return None,
+            Ok(None) if std::time::Instant::now() > deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+}
+
+/// Every real input of the sound server (Bluetooth, USB, built-in); empty off Linux or without `pactl`.
+fn sources() -> Vec<Source> {
+    pactl(&["--format=json", "list", "sources"]).map(|json| parse_sources(&json)).unwrap_or_default()
+}
+
 /// Names of the input devices, for the microphone choice in the app window.
 pub fn input_names() -> Vec<String> {
+    let found = sources();
+    if !found.is_empty() {
+        let mut names: Vec<String> = found.into_iter().map(|s| s.description).collect();
+        names.dedup();
+        return names;
+    }
     let Ok(devices) = cpal::default_host().input_devices() else { return Vec::new() };
     let mut names: Vec<String> = devices.filter_map(|d| d.description().ok().filter(real).map(|d| d.name().to_string())).collect();
     names.dedup();
     names
 }
 
-/// The chosen input device by name, or the system default when it is "" or no longer there.
+/// The sound-server input to record from when the user picked one in Settings. `None` (the default,
+/// and also an old choice that no longer exists) means plain system default: Voicio then does exactly
+/// what any other app does and changes nothing in the system's audio. Needs `pactl` and `parec`.
+pub fn source_target(name: &str) -> Option<String> {
+    if name.is_empty() || !cfg!(target_os = "linux") || !have("parec") {
+        return None;
+    }
+    sources().into_iter().find(|s| s.description == name).map(|s| s.node)
+}
+
+/// True when the user chose a specific microphone that is not connected right now.
+pub fn chosen_missing(name: &str) -> bool {
+    !name.is_empty() && cfg!(target_os = "linux") && { let found = sources(); !found.is_empty() && !found.iter().any(|s| s.description == name) }
+}
+
+fn have(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
+}
+
+/// Starts `parec` on `node` (mono, 16 kHz, f32) and feeds its audio to `sink`; `on_lost` runs once
+/// if the stream ends by itself (device unplugged, server gone).
+pub fn open_source(
+    node: &str,
+    mut sink: impl FnMut(Vec<f32>) + Send + 'static,
+    on_lost: impl FnOnce(String) + Send + 'static,
+) -> Result<std::process::Child, String> {
+    let mut child = std::process::Command::new("parec")
+        .args(["--device", node, "--rate=16000", "--channels=1", "--format=float32le", "--latency-msec=40", "--client-name=Voicio", "--stream-name=Dictation"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("microphone: {e}"))?;
+    let mut out = child.stdout.take().ok_or("microphone: no audio pipe")?;
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 3200]; // 50 ms
+        let mut carry: Vec<u8> = Vec::new();
+        loop {
+            match std::io::Read::read(&mut out, &mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    carry.extend_from_slice(&buf[..n]);
+                    let whole = carry.len() / 4 * 4;
+                    let samples: Vec<f32> = carry[..whole].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+                    carry.drain(..whole);
+                    sink(samples);
+                }
+            }
+        }
+        on_lost("the microphone stream ended".into());
+    });
+    Ok(child)
+}
+
+/// The system default input through cpal (PipeWire/ALSA/WASAPI/CoreAudio), or a named card where there is
+/// no sound server to ask.
 pub fn input_device(name: &str) -> Option<cpal::Device> {
     let host = cpal::default_host();
-    let chosen = (!name.is_empty())
+    let chosen = (!name.is_empty() && sources().is_empty())
         .then(|| host.input_devices().ok()?.find(|d| d.description().is_ok_and(|x| real(&x) && x.name() == name)))
         .flatten();
     chosen.or_else(|| host.default_input_device())
 }
 
 fn open_mic(generation: u64, tx: Sender<Msg>) -> Result<(Capture, u32), String> {
-    let device = input_device(&crate::config::Config::load().input_device).ok_or("no microphone found")?;
+    let wanted = crate::config::Config::load().input_device;
+    if let Some(node) = source_target(&wanted) {
+        let (data, lost) = (tx.clone(), tx.clone());
+        let child = open_source(
+            &node,
+            move |chunk| {
+                let _ = data.send(Msg::Audio(generation, chunk));
+            },
+            move |why| {
+                let _ = lost.send(Msg::MicLost(generation, why));
+            },
+        )?;
+        return Ok((Capture::Source(child), 16_000));
+    }
+    let device = input_device(&wanted).ok_or("no microphone found")?;
     let supported = device.default_input_config().map_err(|e| format!("microphone: {e}"))?;
     let channels = supported.channels().max(1) as usize;
     let rate = supported.sample_rate();
     let config = supported.config();
-    let on_error = |e| eprintln!("voicio: microphone stream: {e}");
+    let lost = tx.clone();
+    let on_error = move |e: cpal::Error| {
+        eprintln!("voicio: microphone stream: {e}");
+        let _ = lost.send(Msg::MicLost(generation, e.to_string()));
+    };
     let sink = move |chunk: Vec<f32>| {
         let _ = tx.send(Msg::Audio(generation, chunk));
     };
@@ -153,4 +297,21 @@ fn parse_wav(bytes: &[u8]) -> Option<(u32, usize, &[u8])> {
         pos += 8 + size + (size & 1);
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sources_skip_monitors_and_use_descriptions() {
+        let json = r#"[{"name":"alsa_output.x.monitor","description":"Monitor of Speakers"},
+            {"name":"alsa_input.pci","description":"Built-in Audio"},
+            {"name":"bluez_input.18:5C","description":"Buds"},{"name":"usb_mic","description":""}]"#;
+        let s = parse_sources(json);
+        assert_eq!(s.len(), 3);
+        assert_eq!(s[1], Source { description: "Buds".into(), node: "bluez_input.18:5C".into() });
+        assert_eq!(s[2].description, "usb_mic");
+        assert!(parse_sources("not json").is_empty());
+    }
 }

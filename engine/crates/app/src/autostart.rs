@@ -37,26 +37,61 @@ pub fn enabled() -> bool {
     }
 }
 
+/// An Exec argument in quotes; `"`, `` ` ``, `$` and `\` escaped (the file format then doubles the backslash).
+#[cfg(target_os = "linux")]
+fn exec_quoted(path: &str) -> String {
+    let mut out = String::from("\"");
+    for c in path.chars() {
+        if matches!(c, '"' | '`' | '$') {
+            out.push_str("\\\\");
+        } else if c == '\\' {
+            out.push_str("\\\\\\\\");
+            continue;
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn remove_entry() -> Result<(), String> {
+    match std::fs::remove_file(desktop_entry()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// Either the systemd unit or the XDG entry starts Voicio at login, never both.
 #[cfg(target_os = "linux")]
 pub fn set(enable: bool) -> Result<(), String> {
     if unit_installed() {
         let verb = if enable { "enable" } else { "disable" };
-        let ok = Command::new("systemctl").args(["--user", verb, UNIT]).status().is_ok_and(|s| s.success());
-        return if ok { Ok(()) } else { Err(format!("systemctl --user {verb} {UNIT} failed")) };
+        let ran = Command::new("systemctl").args(["--user", verb, UNIT]).status().is_ok_and(|s| s.success());
+        // A unit file that was never enabled may make `disable` complain: it is already off then.
+        if !ran && (enable || enabled()) {
+            return Err(format!("systemctl --user {verb} {UNIT} failed"));
+        }
+        return remove_entry();
+    }
+    if !enable {
+        return remove_entry();
     }
     let path = desktop_entry();
-    if enable {
-        let entry = format!(
-            "[Desktop Entry]\nType=Application\nName=Voicio\nComment=On-device dictation\nExec={}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n",
-            exe()
-        );
-        std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|e| e.to_string())?;
-        std::fs::write(&path, entry).map_err(|e| e.to_string())
-    } else {
-        match std::fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-            _ => Ok(()),
-        }
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName=Voicio\nComment=On-device dictation\nExec={}\nHidden=false\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=5\nNoDisplay=true\n",
+        exec_quoted(&exe())
+    );
+    std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|e| e.to_string())?;
+    std::fs::write(&path, entry).map_err(|e| e.to_string())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    #[test]
+    fn exec_path_is_quoted_and_escaped() {
+        assert_eq!(super::exec_quoted("/home/a b/voicio"), "\"/home/a b/voicio\"");
+        assert_eq!(super::exec_quoted("/x$y"), "\"/x\\\\$y\"");
     }
 }
 

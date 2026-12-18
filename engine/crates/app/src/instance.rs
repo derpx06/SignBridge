@@ -28,7 +28,7 @@ fn socket_name() -> std::io::Result<Name<'static>> {
     if cfg!(target_os = "linux") {
         let dir = directories::BaseDirs::new()
             .and_then(|d| d.runtime_dir().map(PathBuf::from))
-            .ok_or_else(|| std::io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+            .ok_or_else(|| std::io::Error::other("XDG_RUNTIME_DIR is not set: Voicio needs a login session (log in graphically or run `loginctl enable-linger`, then export XDG_RUNTIME_DIR=/run/user/$(id -u))"))?;
         dir.join(file).into_os_string().to_fs_name::<GenericFilePath>()
     } else {
         file.to_ns_name::<GenericNamespaced>()
@@ -44,6 +44,10 @@ fn lock_path() -> PathBuf {
 
 /// `Some(lock)` if we are the only running agent; keep the file alive for the process lifetime.
 pub fn acquire() -> std::io::Result<Option<File>> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("XDG_RUNTIME_DIR").is_none_or(|v| v.is_empty()) {
+        return Err(std::io::Error::other("XDG_RUNTIME_DIR is not set: Voicio needs a login session (export XDG_RUNTIME_DIR=/run/user/$(id -u))"));
+    }
     let file = File::options().create(true).truncate(false).write(true).open(lock_path())?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
@@ -67,9 +71,11 @@ pub fn serve(tx: Sender<Msg>) -> std::io::Result<()> {
             // One thread per client: a client that connects and says nothing blocks only itself.
             let tx = tx.clone();
             let _ = std::thread::Builder::new().name("control-client".into()).spawn(move || {
+                let _ = connection.set_recv_timeout(Some(std::time::Duration::from_secs(5)));
                 let mut connection = BufReader::new(connection);
                 let mut line = String::new();
-                if connection.read_line(&mut line).is_err() {
+                // A command is a few words: a client that sends more (or never ends the line) is cut off.
+                if std::io::Read::take(&mut connection, 512).read_line(&mut line).is_err() {
                     return;
                 }
                 let reply = handle(line.trim(), &tx);
@@ -102,12 +108,13 @@ fn handle(command: &str, tx: &Sender<Msg>) -> String {
             if let Ok(s) = reply_rx.recv_timeout(Duration::from_secs(2)) {
                 let (key, mode) = s.shortcut.unwrap_or_else(|| ("none".into(), "none".into()));
                 return format!(
-                    "state={} models={} rss_mb={:.0} peak_mb={:.0} model={} shortcut={key} mode={mode}",
+                    "state={} models={} rss_mb={:.0} peak_mb={:.0} model={} language={} shortcut={key} mode={mode}",
                     s.state,
                     if s.worker_loaded { "loaded" } else { "unloaded" },
                     s.rss_mb,
                     s.peak_mb,
-                    s.model
+                    s.model,
+                    s.language
                 );
             }
         }

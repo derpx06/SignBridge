@@ -1,0 +1,14 @@
+# cleanup eval (eval/fluency.tsv, s1-mini): baseline
+== s1-mini: what the user gets (model + guardrail + rules fallback)
+category        n   exact%     WER%
+correct        21     90.5      0.0
+disfluency     16     75.0      0.7
+formatting     24     83.3      5.0
+grammar        23     39.1      4.8
+longform        8     50.0      2.5
+other-language    3    100.0      0.0
+selfcorrect     6    100.0      0.0
+short           7     85.7      0.0
+trap           17     88.2      0.0
+ALL           125     75.2      2.4
+over-edited correct sentences: 2/21   meaning changes: 6   guardrail rejected: 3/121   latency p50 684 ms p95 1077 ms

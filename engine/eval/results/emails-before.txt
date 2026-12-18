@@ -1,0 +1,198 @@
+BEFORE (S1-mini + guardrail + rules fallback, no email layout rules; 2026-12-04)
+emails.tsv, control semi-formal,auto,email ('email-sign' rows add the instruction 'Sign emails as Manas.'). ' | ' marks a line break.
+39 emails: exact match 21/39 (53.8%), WER 2.05% (17/830 words)
+
+#01 [email] EXACT (0 word errors)
+  in:    hi dana the draft looks good can you send it to the client by friday thanks manas
+  got:   Hi Dana, |  | The draft looks good. Can you send it to the client by Friday? |  | Thanks, | Manas
+  ideal: Hi Dana, |  | The draft looks good. Can you send it to the client by Friday? |  | Thanks, | Manas
+
+#02 [email] MISS  (1 word errors)
+  in:    dear sir i am writing to apply for the data analyst position advertised on your website i have three years of experience in data analysis i have attached my resume for your consideration yours faithfully rahul sharma
+  got:   Dear sir, |  | I am writing to apply for the Data Analyst position advertised on your website. I have three years of experience in data analysis. I have attached my resume for your consideration. |  | Yours, | Rahul Sharma
+  ideal: Dear Sir, |  | I am writing to apply for the data analyst position advertised on your website. I have three years of experience in data analysis. I have attached my resume for your consideration. |  | Yours faithfully, | Rahul Sharma
+
+#03 [email-spoken] MISS  (0 word errors)
+  in:    hi priya new paragraph just following up on the invoice we sent last week new paragraph please let me know if you need anything else new paragraph best regards amit
+  got:   Hi priya. |  | Just following up on the invoice we sent last week. |  | Please let me know if you need anything else. |  | Best regards amit.
+  ideal: Hi Priya, |  | Just following up on the invoice we sent last week. |  | Please let me know if you need anything else. |  | Best regards, | Amit
+
+#04 [email-spoken] MISS  (2 word errors)
+  in:    hi john comma new paragraph i wanted to check if the meeting is still on for tomorrow period let me know period new paragraph thanks comma sarah
+  got:   Hi john comma. |  | I wanted to check if the meeting is still on for tomorrow. Let me know. |  | Thanks comma sarah.
+  ideal: Hi John, |  | I wanted to check if the meeting is still on for tomorrow. Let me know. |  | Thanks, | Sarah
+
+#05 [email] MISS  (0 word errors)
+  in:    hello team the review is scheduled for monday at ten thirty a m in the main conference room please be on time regards neha
+  got:   Hello Team, |  | The review is scheduled for Monday at 10:30 a.m. in the main conference room. Please be on time. |  | Regards, | Neha
+  ideal: Hello team, |  | The review is scheduled for Monday at 10:30 a.m. in the main conference room. Please be on time. |  | Regards, | Neha
+
+#06 [email-correct] EXACT (0 word errors)
+  in:    hi rahul please send the file to anjali no wait to priya by end of day thanks karan
+  got:   Hi Rahul, |  | Please send the file to Priya by end of day. |  | Thanks, | Karan
+  ideal: Hi Rahul, |  | Please send the file to Priya by end of day. |  | Thanks, | Karan
+
+#07 [email] MISS  (1 word errors)
+  in:    hi meera um so i wanted to uh ask if you could review my pull request when you get a chance thanks vikram
+  got:   Hi Meera, |  | I wanted to ask if you could review my pull request when you get a chance. |  | Thanks, | Vikram
+  ideal: Hi Meera, |  | So I wanted to ask if you could review my pull request when you get a chance. |  | Thanks, | Vikram
+
+#08 [email] MISS  (1 word errors)
+  in:    respected sir kindly find the attached documents and do the needful at the earliest thanks and regards suresh kumar
+  got:   Respected sir, kindly find the attached documents and do the needful at the earliest. |  | Thanks and regards, | Sushant Kumar
+  ideal: Respected Sir, |  | Kindly find the attached documents and do the needful at the earliest. |  | Thanks and regards, | Suresh Kumar
+
+#09 [email] MISS  (2 word errors)
+  in:    dear mr mehta i would like to request leave from the fifteenth to the nineteenth of december for a family function kindly approve my request regards ananya iyer
+  got:   Dear mr mehta I would like to request leave from the fifteenth to the nineteenth of December for a family function kindly approve my request regards ananya iyer.
+  ideal: Dear Mr. Mehta, |  | I would like to request leave from the 15th to the 19th of December for a family function. Kindly approve my request. |  | Regards, | Ananya Iyer
+
+#10 [email] EXACT (0 word errors)
+  in:    hey sam are we still on for lunch tomorrow let me know cheers dev
+  got:   Hey Sam, |  | Are we still on for lunch tomorrow? Let me know. |  | Cheers, | Dev
+  ideal: Hey Sam, |  | Are we still on for lunch tomorrow? Let me know. |  | Cheers, | Dev
+
+#11 [email] EXACT (0 word errors)
+  in:    hi lisa the quote came to twelve thousand five hundred dollars with a ten percent discount please confirm by thursday best tom
+  got:   Hi Lisa, |  | The quote came to $12,500 with a 10% discount. Please confirm by Thursday. |  | Best, | Tom
+  ideal: Hi Lisa, |  | The quote came to $12,500 with a 10% discount. Please confirm by Thursday. |  | Best, | Tom
+
+#12 [email] EXACT (0 word errors)
+  in:    hi i have not received my order yet please email me at john dot smith at example dot com thanks john smith
+  got:   Hi, |  | I have not received my order yet. Please email me at john.smith@example.com. |  | Thanks, | John Smith
+  ideal: Hi, |  | I have not received my order yet. Please email me at john.smith@example.com. |  | Thanks, | John Smith
+
+#13 [email-spoken] MISS  (1 word errors)
+  in:    dear dr rao thank you for taking the time to meet with me last week i really enjoyed learning about your research on soil erosion new paragraph i am writing to ask if i could join your lab as a summer intern i am available from june to august and can share my transcripts if needed new paragraph i look forward to hearing from you sincerely arjun nair
+  got:   Dear Dr. Rao, |  | Thank you for taking the time to meet with me last week. I really enjoyed learning about your research on soil erosion. |  | I am writing to ask if I could join your lab as a summer intern. I am available from June to August, and I can share my transcripts if needed. |  | I look forward to hearing from you. |  | Sincerely, | Arjun Nair
+  ideal: Dear Dr. Rao, |  | Thank you for taking the time to meet with me last week. I really enjoyed learning about your research on soil erosion. |  | I am writing to ask if I could join your lab as a summer intern. I am available from June to August and can share my transcripts if needed. |  | I look forward to hearing from you. |  | Sincerely, | Arjun Nair
+
+#14 [email-asr] EXACT (0 word errors)
+  in:    Hi Dana, the draft looks good. Can you send it by Friday? Thanks, Manas
+  got:   Hi Dana, |  | The draft looks good. Can you send it by Friday? |  | Thanks, | Manas
+  ideal: Hi Dana, |  | The draft looks good. Can you send it by Friday? |  | Thanks, | Manas
+
+#15 [email-asr] EXACT (0 word errors)
+  in:    Dear Mr. Singh, I am writing to confirm our meeting on Tuesday at 3 p.m. Please let me know if the time works for you. Best regards, Pooja Verma.
+  got:   Dear Mr. Singh, |  | I am writing to confirm our meeting on Tuesday at 3 p.m. Please let me know if the time works for you. |  | Best regards, | Pooja Verma
+  ideal: Dear Mr. Singh, |  | I am writing to confirm our meeting on Tuesday at 3 p.m. Please let me know if the time works for you. |  | Best regards, | Pooja Verma
+
+#16 [email] MISS  (0 word errors)
+  in:    hi all the deployment went fine and there are no issues so far thanks
+  got:   Hi All, |  | The deployment went fine, and there are no issues so far. |  | Thanks,
+  ideal: Hi all, |  | The deployment went fine and there are no issues so far. |  | Thanks,
+
+#17 [email] MISS  (1 word errors)
+  in:    hi mom i will reach home by eight tonight dont wait for dinner love arjun
+  got:   Hi Mom, |  | I will reach home by 8 tonight. Don't wait for dinner. |  | Love, | Arjun
+  ideal: Hi Mom, |  | I will reach home by eight tonight. Don't wait for dinner. |  | Love, | Arjun
+
+#18 [email] MISS  (0 word errors)
+  in:    hi team can we move the standup from nine thirty to ten a m tomorrow let me know if that works best regards rohit
+  got:   Hi Team, |  | Can we move the standup from 9:30 to 10 a.m. tomorrow? Let me know if that works best. |  | Regards, | Rohit
+  ideal: Hi team, |  | Can we move the standup from 9:30 to 10 a.m. tomorrow? Let me know if that works. |  | Best regards, | Rohit
+
+#19 [email] MISS  (1 word errors)
+  in:    dear customer we are sorry for the delay in your shipment it will now arrive by the twentieth of december we apologize for the inconvenience kind regards customer care team
+  got:   Dear customer we are sorry for the delay in your shipment it will now arrive by the twentieth of December we apologize for the inconvenience kind regards customer care team.
+  ideal: Dear Customer, |  | We are sorry for the delay in your shipment. It will now arrive by the 20th of December. We apologize for the inconvenience. |  | Kind regards, | Customer Care Team
+
+#20 [email-correct] EXACT (0 word errors)
+  in:    hi anjali the meeting is on wednesday actually thursday at two p m thanks ravi
+  got:   Hi Anjali, |  | The meeting is on Thursday at 2 p.m. |  | Thanks, | Ravi
+  ideal: Hi Anjali, |  | The meeting is on Thursday at 2 p.m. |  | Thanks, | Ravi
+
+#21 [email] EXACT (0 word errors)
+  in:    hi dev i cannot make it to the review tomorrow because i have a client call can we do it on friday instead regards sneha
+  got:   Hi Dev, |  | I cannot make it to the review tomorrow because I have a client call. Can we do it on Friday instead? |  | Regards, | Sneha
+  ideal: Hi Dev, |  | I cannot make it to the review tomorrow because I have a client call. Can we do it on Friday instead? |  | Regards, | Sneha
+
+#22 [email-spoken] MISS  (1 word errors)
+  in:    hi sarah thanks for sending over the contract i went through it with our legal team and we have a few comments new paragraph first the payment terms need to be thirty days not sixty and second we would like to add a clause on data privacy new paragraph can we set up a call early next week to go through them thanks michael
+  got:   Hi Sarah, |  | Thanks for sending over the contract. I went through it with our legal team, and we have a few comments. |  | First, the payment terms need to be 30 days, not 60. And second, we would like to add a clause on data privacy. |  | Can we set up a call early next week to go through them? |  | Thanks, | Michael
+  ideal: Hi Sarah, |  | Thanks for sending over the contract. I went through it with our legal team, and we have a few comments. |  | First, the payment terms need to be 30 days, not 60. Second, we would like to add a clause on data privacy. |  | Can we set up a call early next week to go through them? |  | Thanks, | Michael
+
+#23 [email] MISS  (1 word errors)
+  in:    hello sir this is to inform you that the payment was made on twelfth december kindly check and confirm thanks and regards prakash
+  got:   Hello, sir this is to inform you that the payment was made on twelfth December kindly check and confirm thanks and regards prakash.
+  ideal: Hello Sir, |  | This is to inform you that the payment was made on 12th December. Kindly check and confirm. |  | Thanks and regards, | Prakash
+
+#24 [email] MISS  (0 word errors)
+  in:    hi guys we are gonna ship the release on friday so please merge your changes by thursday evening cheers anil
+  got:   Hi Guys, |  | We are going to ship the release on Friday, so please merge your changes by Thursday evening. |  | Cheers, | Anil
+  ideal: Hi guys, |  | We are going to ship the release on Friday, so please merge your changes by Thursday evening. |  | Cheers, | Anil
+
+#25 [email] EXACT (0 word errors)
+  in:    hi ravi its kinda urgent can you look at the invoice today thanks meena
+  got:   Hi Ravi, |  | It's kind of urgent. Can you look at the invoice today? |  | Thanks, | Meena
+  ideal: Hi Ravi, |  | It's kind of urgent. Can you look at the invoice today? |  | Thanks, | Meena
+
+#26 [email] EXACT (0 word errors)
+  in:    dear ms kapoor thank you for your quick response i have updated the schedule as discussed thank you rahul
+  got:   Dear Ms. Kapoor, |  | Thank you for your quick response. I have updated the schedule as discussed. |  | Thank you, | Rahul
+  ideal: Dear Ms. Kapoor, |  | Thank you for your quick response. I have updated the schedule as discussed. |  | Thank you, | Rahul
+
+#27 [email] MISS  (0 word errors)
+  in:    hi everyone the budget is up by fifteen percent compared to last quarter and the review is at four p m on tuesday regards divya
+  got:   Hi Everyone, |  | The budget is up by 15% compared to last quarter, and the review is at 4 p.m. on Tuesday. |  | Regards, | Divya
+  ideal: Hi everyone, |  | The budget is up by 15% compared to last quarter, and the review is at 4 p.m. on Tuesday. |  | Regards, | Divya
+
+#28 [email] MISS  (1 word errors)
+  in:    hi team the docs are at example dot com slash help please have a look best neel
+  got:   Hi Team, |  | The docs are at example.com/help. Please have a look. |  | Best, | Neeul
+  ideal: Hi team, |  | The docs are at example.com/help. Please have a look. |  | Best, | Neel
+
+#29 [email] EXACT (0 word errors)
+  in:    hi nisha congratulations on the new job we should celebrate this weekend best wishes kavya
+  got:   Hi Nisha, |  | Congratulations on the new job. We should celebrate this weekend. |  | Best wishes, | Kavya
+  ideal: Hi Nisha, |  | Congratulations on the new job. We should celebrate this weekend. |  | Best wishes, | Kavya
+
+#30 [email-spoken] EXACT (0 word errors)
+  in:    hi sandeep comma i checked the numbers comma and they look fine period please go ahead and send them period thanks comma priya
+  got:   Hi Sandeep, |  | I checked the numbers, and they look fine. Please go ahead and send them. |  | Thanks, | Priya
+  ideal: Hi Sandeep, |  | I checked the numbers, and they look fine. Please go ahead and send them. |  | Thanks, | Priya
+
+#31 [email] EXACT (0 word errors)
+  in:    hello i am interested in the flat advertised near the station could you tell me the monthly rent and when i can visit thank you
+  got:   Hello, |  | I am interested in the flat advertised near the station. Could you tell me the monthly rent and when I can visit? |  | Thank you,
+  ideal: Hello, |  | I am interested in the flat advertised near the station. Could you tell me the monthly rent and when I can visit? |  | Thank you,
+
+#32 [email] MISS  (4 word errors)
+  in:    hi vikram the wire transfer of fifty thousand rupees was done on the third of november please confirm receipt regards sunita
+  got:   Hi Vikram, |  | The wire transfer of 50,000 rupees was done on November 3. Please confirm receipt. |  | Regards, | Sunita
+  ideal: Hi Vikram, |  | The wire transfer of 50,000 rupees was done on the 3rd of November. Please confirm receipt. |  | Regards, | Sunita
+
+#33 [email-correct] EXACT (0 word errors)
+  in:    hi tara i will be there at five no sorry six pm sharp thanks ajay
+  got:   Hi Tara, |  | I will be there at 6 p.m. sharp. |  | Thanks, | Ajay
+  ideal: Hi Tara, |  | I will be there at 6 p.m. sharp. |  | Thanks, | Ajay
+
+#34 [email] EXACT (0 word errors)
+  in:    hey kunal um the build failed again and i think its the same test thats flaky can you take a look when you are free thanks
+  got:   Hey Kunal, |  | The build failed again, and I think it's the same test that's flaky. Can you take a look when you are free? |  | Thanks,
+  ideal: Hey Kunal, |  | The build failed again, and I think it's the same test that's flaky. Can you take a look when you are free? |  | Thanks,
+
+#35 [email] EXACT (0 word errors)
+  in:    hi dana the draft looks good thanks
+  got:   Hi Dana, |  | The draft looks good. |  | Thanks,
+  ideal: Hi Dana, |  | The draft looks good. |  | Thanks,
+
+#36 [email-sign] EXACT (0 word errors)
+  in:    hi dana the draft looks good thanks
+  got:   Hi Dana, |  | The draft looks good. |  | Thanks, | Manas
+  ideal: Hi Dana, |  | The draft looks good. |  | Thanks, | Manas
+
+#37 [email-sign] EXACT (0 word errors)
+  in:    hi john thanks for the update i will review it tonight best regards
+  got:   Hi John, |  | Thanks for the update. I will review it tonight. |  | Best regards, | Manas
+  ideal: Hi John, |  | Thanks for the update. I will review it tonight. |  | Best regards, | Manas
+
+#38 [email-sign] EXACT (0 word errors)
+  in:    dear mr rao please find the invoice attached sincerely
+  got:   Dear Mr. Rao, |  | Please find the invoice attached. |  | Sincerely, | Manas
+  ideal: Dear Mr. Rao, |  | Please find the invoice attached. |  | Sincerely, | Manas
+
+#39 [email-sign] EXACT (0 word errors)
+  in:    hi tina the shipment is delayed by two days sorry for the trouble regards sarah
+  got:   Hi Tina, |  | The shipment is delayed by two days. Sorry for the trouble. |  | Regards, | Manas
+  ideal: Hi Tina, |  | The shipment is delayed by two days. Sorry for the trouble. |  | Regards, | Manas

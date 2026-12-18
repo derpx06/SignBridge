@@ -1,0 +1,17 @@
+# real-life eval (eval/reallife.tsv, s1-mini), 2026-12-04
+== s1-mini: what the user gets (model + guardrail + rules fallback)
+category        n   exact%     WER%
+chat            6     50.0      5.0
+email           5     60.0      0.0
+hesitation      3     66.7      5.4
+indian-english    3    100.0      0.0
+names           3     66.7      2.7
+notes           2     50.0      4.2
+numbers         4     75.0      3.0
+selfcorrect     2      0.0     70.0
+standup         3    100.0      0.0
+tech            4     75.0      2.1
+trap            3    100.0      0.0
+ALL            38     68.4      3.9
+over-edited correct sentences: 0/0   meaning changes: 3   guardrail rejected: 2/38   latency p50 699 ms p95 809 ms
+

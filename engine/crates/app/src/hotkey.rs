@@ -120,11 +120,25 @@ mod portal {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     pub static BOUND: AtomicBool = AtomicBool::new(false);
+    /// The key the portal session should hold; changing it (and setting RESTART) swaps the binding live.
+    static WANT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    static RESTART: AtomicBool = AtomicBool::new(false);
+    static SWAPPED: AtomicBool = AtomicBool::new(false);
+
+    enum Ev {
+        Down,
+        Up,
+        Restart,
+    }
     /// The last request was refused or failed; cleared by the next attempt.
     pub static FAILED: AtomicBool = AtomicBool::new(false);
     /// A request thread is alive (waiting on the prompt, or serving the bound shortcut).
     static RUNNING: AtomicBool = AtomicBool::new(false);
     static REGISTERED: AtomicBool = AtomicBool::new(false);
+    struct SendManager(#[allow(dead_code)] global_hotkey::GlobalHotKeyManager);
+    // ponytail: the manager only holds an X connection handle; it is parked here and never touched again.
+    unsafe impl Send for SendManager {}
+    static NATIVE: std::sync::Mutex<Option<SendManager>> = std::sync::Mutex::new(None);
     pub static FALLBACK: std::sync::Mutex<Option<super::Fallback>> = std::sync::Mutex::new(None);
 
     /// "Super+Alt+Space" -> the XDG shortcut format "LOGO+ALT+space".
@@ -145,14 +159,26 @@ mod portal {
     }
 
     pub fn spawn(shortcut: String, tx: Sender<Msg>) {
-        let trigger = trigger(&shortcut);
+        *WANT.lock().unwrap_or_else(|e| e.into_inner()) = trigger(&shortcut);
         if RUNNING.swap(true, Ordering::SeqCst) {
+            // A session is serving (or waiting): make it bind the new key. Pressing and releasing the
+            // new key then works at once, with no restart of Voicio.
+            if BOUND.load(Ordering::Relaxed) {
+                RESTART.store(true, Ordering::SeqCst);
+            }
             return;
         }
         FAILED.store(false, Ordering::Relaxed);
         let tx2 = tx.clone();
         let _ = std::thread::Builder::new().name("shortcut-portal".into()).spawn(move || {
-            let result = zbus::block_on(async move {
+            // A portal or compositor restart ends the activation stream: rebind with a growing pause
+            // instead of leaving the key dead until the agent restarts.
+            let mut pause = 2u64;
+            let result = loop {
+                let started = std::time::Instant::now();
+                let tx = tx.clone();
+                let trigger = WANT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let result = zbus::block_on(async move {
                 // Portals identify non-Flatpak apps by an app id registered up front; it must match
                 // the installed io.github.voicio.Voicio.desktop entry.
                 if !REGISTERED.load(Ordering::Relaxed) {
@@ -162,7 +188,10 @@ mod portal {
                 }
                 let portal = GlobalShortcuts::new().await?;
                 let session = portal.create_session(CreateSessionOptions::default()).await?;
-                let shortcut = NewShortcut::new("dictate", "Dictate with Voicio (hold to talk, or tap to start and stop)")
+                // A new id per key: the desktop remembers the key it first gave an id and would ignore the
+                // key asked for later, so the old key would stay in force.
+                let id = format!("dictate-{}", trigger.to_ascii_lowercase().replace('+', "-"));
+                let shortcut = NewShortcut::new(id.as_str(), "Dictate with Voicio (hold to talk, or tap to start and stop)")
                     .preferred_trigger(Some(trigger.as_str()));
                 let bound = portal.bind_shortcuts(&session, &[shortcut], None, BindShortcutsOptions::default()).await?.response()?;
                 // The desktop may accept the request yet assign no key (the user then has to pick one in
@@ -173,18 +202,45 @@ mod portal {
                     return Err(ashpd::Error::NoResponse);
                 }
                 BOUND.store(true, Ordering::Relaxed);
+                RESTART.store(false, Ordering::SeqCst);
+                crate::gnome_keys::retire(); // an old `voicio toggle` keybinding would fire on every key repeat
                 let _ = tx.send(Msg::Command(Cmd::Recheck));
-                let pressed = portal.receive_activated().await?.map(|_| true);
-                let released = portal.receive_deactivated().await?.map(|_| false);
-                let mut events = futures_util::stream::select(pressed, released);
-                while let Some(down) = events.next().await {
+                let pressed = portal.receive_activated().await?.map(|_| Ev::Down);
+                let released = portal.receive_deactivated().await?.map(|_| Ev::Up);
+                let ticks = futures_util::stream::unfold((), |()| async {
+                    async_io::Timer::after(std::time::Duration::from_millis(250)).await;
+                    Some((RESTART.swap(false, Ordering::SeqCst), ()))
+                })
+                .filter_map(|swap| std::future::ready(swap.then_some(Ev::Restart)));
+                let events = futures_util::stream::select(futures_util::stream::select(pressed, released), ticks);
+                futures_util::pin_mut!(events);
+                while let Some(ev) = events.next().await {
+                    let down = match ev {
+                        Ev::Down => true,
+                        Ev::Up => false,
+                        Ev::Restart => {
+                            SWAPPED.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                    };
                     if tx.send(Msg::Hotkey(down)).is_err() {
                         break;
                     }
                 }
                 drop(session); // the binding lives exactly as long as this session
                 Ok::<(), ashpd::Error>(())
-            });
+                });
+                BOUND.store(false, Ordering::Relaxed);
+                if result.is_ok() && SWAPPED.swap(false, Ordering::SeqCst) {
+                    continue; // a new key was asked for: bind it now
+                }
+                if result.is_err() || tx2.send(Msg::Command(Cmd::Recheck)).is_err() {
+                    break result;
+                }
+                pause = if started.elapsed() > std::time::Duration::from_secs(60) { 2 } else { (pause * 2).min(30) };
+                eprintln!("voicio: shortcut session ended; rebinding in {pause}s");
+                std::thread::sleep(std::time::Duration::from_secs(pause));
+            };
             BOUND.store(false, Ordering::Relaxed);
             if let Err(e) = result {
                 FAILED.store(true, Ordering::Relaxed);
@@ -192,7 +248,14 @@ mod portal {
                 // get a plain pointer to their own keybinding config instead of a gsettings error.
                 let on_gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("GNOME")));
                 let result = if !on_gnome {
-                    super::Fallback::Failed("this desktop has no global-shortcut service Voicio can use".into())
+                    // XWayland (or X11) may still grab the key natively. Keep the manager alive for the process.
+                    match std::env::var_os("DISPLAY").map(|_| super::native(&shortcut, tx2.clone())) {
+                        Some(Ok(m)) => {
+                            *NATIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(SendManager(m));
+                            super::Fallback::Active { key: shortcut.clone(), note: Some("the desktop has no shortcut portal, so Voicio grabs the key through X11 (works while an X11 app has focus; `voicio doctor` prints a system binding)".into()) }
+                        }
+                        _ => super::Fallback::Failed("this desktop has no global-shortcut service Voicio can use; run `voicio doctor` for a binding to paste".into()),
+                    }
                 } else {
                     match crate::gnome_keys::ensure(&shortcut) {
                         Ok(i) => super::Fallback::Active { key: i.key, note: i.note },

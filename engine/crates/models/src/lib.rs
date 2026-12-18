@@ -78,6 +78,20 @@ impl Model {
         }
     }
 
+    /// Bytes still to download into `dir` (what `install` will fetch): zero when installed.
+    pub fn missing_bytes(&self, dir: &Path) -> u64 {
+        match &self.source {
+            Source::Files(files) => files.iter().filter(|f| !present(dir, f)).map(|f| f.size).sum(),
+            Source::Archive { size, files, .. } => {
+                if files.iter().all(|f| present(dir, f)) {
+                    0
+                } else {
+                    *size
+                }
+            }
+        }
+    }
+
     /// Bytes on disk once installed.
     pub fn installed_bytes(&self) -> u64 {
         self.files().iter().map(|f| f.size).sum()
@@ -90,7 +104,7 @@ pub static CATALOG: &[Model] = &[
         name: "Silero VAD",
         maker: "Silero",
         kind: Kind::VoiceDetection,
-        summary: "Finds where you are speaking, so silence is never transcribed.",
+        summary: "Best all-round: finds where you are speaking, so silence is never transcribed.",
         detail: "A tiny model that runs all the time while you dictate.",
         ram_mb: 5,
         license: "MIT",
@@ -107,7 +121,7 @@ pub static CATALOG: &[Model] = &[
         name: "Parakeet 110M",
         maker: "NVIDIA",
         kind: Kind::Speech,
-        summary: "Fast, light and accurate English speech recognition. Good on any laptop.",
+        summary: "Best all-round: fast, light and accurate English speech recognition. Good on any laptop.",
         detail: "NVIDIA Parakeet TDT, 110 million parameters, int8. About 25 seconds of speech per second of compute on a modern CPU.",
         ram_mb: 310,
         license: "CC-BY-4.0",
@@ -129,7 +143,7 @@ pub static CATALOG: &[Model] = &[
         name: "Parakeet 0.6B",
         maker: "NVIDIA",
         kind: Kind::Speech,
-        summary: "The most accurate option. Needs a computer with 16 GB of memory.",
+        summary: "Best accuracy: the most accurate English option. Needs a computer with 16 GB of memory.",
         detail: "NVIDIA Parakeet TDT, 600 million parameters, int8. Noticeably better on accents, names and noisy rooms; slower to load.",
         ram_mb: 1500,
         license: "CC-BY-4.0",
@@ -146,7 +160,7 @@ pub static CATALOG: &[Model] = &[
         name: "S1-mini",
         maker: "Superwhisper",
         kind: Kind::Cleanup,
-        summary: "Adds punctuation, removes fillers and fixes numbers after you speak.",
+        summary: "Best all-round: adds punctuation, removes fillers and fixes numbers after you speak.",
         detail: "A small language model that tidies the text. Voicio rejects any rewrite that changes your meaning and falls back to the raw text.",
         ram_mb: 420,
         license: "Apache-2.0",
@@ -157,6 +171,74 @@ pub static CATALOG: &[Model] = &[
         note: "",
         engine_ready: true,
         experimental: false,
+    },
+    Model {
+        id: "qwen2.5-0.5b",
+        name: "Qwen2.5 0.5B",
+        maker: "Alibaba Cloud",
+        kind: Kind::Cleanup,
+        summary: "Small general-purpose model. In our test it fixed about half the sentences exactly, clearly fewer than S1-mini.",
+        detail: "A general instruction model (500 million parameters, Q4_K_M) told to fix grammar and fillers only. Voicio rejects any rewrite that changes your meaning and falls back to simple rules.",
+        ram_mb: 650,
+        license: "Apache-2.0",
+        credit: "Qwen2.5-0.5B-Instruct by Alibaba Cloud, Apache-2.0",
+        source: Source::Files(catalog_data::QWEN25_05B),
+        optional: true,
+        languages: "English",
+        note: "Experimental: not trained for dictation clean-up; 49% exact vs S1-mini 71% in our test. Needs about 0.7 GB of memory.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "qwen2.5-1.5b",
+        name: "Qwen2.5 1.5B",
+        maker: "Alibaba Cloud",
+        kind: Kind::Cleanup,
+        summary: "Medium general model. In our test it was about 3 times slower than S1-mini and less accurate.",
+        detail: "A general instruction model (1.5 billion parameters, Q4_K_M) told to fix grammar and fillers only. Voicio rejects any rewrite that changes your meaning and falls back to simple rules.",
+        ram_mb: 1300,
+        license: "Apache-2.0",
+        credit: "Qwen2.5-1.5B-Instruct by Alibaba Cloud, Apache-2.0",
+        source: Source::Files(catalog_data::QWEN25_15B),
+        optional: true,
+        languages: "English",
+        note: "Experimental: not trained for dictation clean-up; 63% exact vs S1-mini 71% in our test. Needs about 1.3 GB of memory.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "smollm2-1.7b",
+        name: "SmolLM2 1.7B",
+        maker: "Hugging Face",
+        kind: Kind::Cleanup,
+        summary: "Medium general model from Hugging Face. Not measured by us yet.",
+        detail: "A general instruction model (1.7 billion parameters, Q4_K_M) told to fix grammar and fillers only. Voicio rejects any rewrite that changes your meaning and falls back to simple rules.",
+        ram_mb: 1250,
+        license: "Apache-2.0",
+        credit: "SmolLM2-1.7B-Instruct by Hugging Face, Apache-2.0",
+        source: Source::Files(catalog_data::SMOLLM2_17B),
+        optional: true,
+        languages: "English",
+        note: "Experimental: untested, not trained for dictation clean-up. Needs about 1.3 GB of memory.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "qwen3-4b",
+        name: "Qwen3 4B",
+        maker: "Alibaba Cloud",
+        kind: Kind::Cleanup,
+        summary: "Largest general model. Not measured by us yet; slow and needs a computer with 8 GB of memory.",
+        detail: "A general instruction model (4 billion parameters, Q4_K_M) told to fix grammar and fillers only. Voicio rejects any rewrite that changes your meaning and falls back to simple rules.",
+        ram_mb: 2900,
+        license: "Apache-2.0",
+        credit: "Qwen3-4B by Alibaba Cloud, Apache-2.0",
+        source: Source::Files(catalog_data::QWEN3_4B),
+        optional: true,
+        languages: "English",
+        note: "Experimental: untested and slow on most laptops. Needs about 3 GB of memory.",
+        engine_ready: true,
+        experimental: true,
     },
     // ---- Model library: optional language packs. Pinned like every other file; the speech worker
     // runs all of them (transducer, NeMo CTC, Whisper: see docs/research/engine-model-support.md).
@@ -182,7 +264,7 @@ pub static CATALOG: &[Model] = &[
         name: "Parakeet v3",
         maker: "NVIDIA",
         kind: Kind::Speech,
-        summary: "One model for English, German, French, Spanish, Italian, Dutch, Polish, Portuguese, Russian, Ukrainian and 15 more.",
+        summary: "Best multilingual: one model for English, German, French, Spanish, Italian, Dutch, Polish, Portuguese, Russian, Ukrainian and 15 more.",
         detail: "NVIDIA Parakeet TDT 0.6B v3, int8, with automatic language detection. Same size class as the English 0.6B model.",
         ram_mb: 1500,
         license: "CC-BY-4.0",
@@ -216,7 +298,7 @@ pub static CATALOG: &[Model] = &[
         name: "Whisper tiny.en",
         maker: "OpenAI",
         kind: Kind::Speech,
-        summary: "The smallest English model. Fast, but clearly less accurate than Parakeet.",
+        summary: "Fastest Whisper: the smallest English model. Fast, but clearly less accurate than Parakeet.",
         detail: "OpenAI Whisper tiny.en, int8, via sherpa-onnx. LibriSpeech test-clean/other WER 8.44 / 14.86 (OpenAI model card, FP32).",
         ram_mb: 285,
         license: "Apache-2.0",
@@ -284,11 +366,247 @@ pub static CATALOG: &[Model] = &[
         engine_ready: true,
         experimental: true,
     },
+    Model {
+        id: "whisper-small-en",
+        name: "Whisper small.en",
+        maker: "OpenAI",
+        kind: Kind::Speech,
+        summary: "Good English accuracy at a moderate size. A step up from Whisper base.",
+        detail: "OpenAI Whisper small.en (English-only), int8, via sherpa-onnx.",
+        ram_mb: 1000,
+        license: "MIT",
+        credit: "OpenAI Whisper small.en, MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_SMALL_EN),
+        optional: true,
+        languages: "English",
+        note: "May invent words on silence or noise. Parakeet is more accurate and faster.",
+        engine_ready: true,
+        experimental: false,
+    },
+    Model {
+        id: "whisper-base-en",
+        name: "Whisper base.en",
+        maker: "OpenAI",
+        kind: Kind::Speech,
+        summary: "A small English-only Whisper. Better than tiny.en, light on memory.",
+        detail: "OpenAI Whisper base.en (English-only), int8, via sherpa-onnx.",
+        ram_mb: 360,
+        license: "MIT",
+        credit: "OpenAI Whisper base.en, MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_BASE_EN),
+        optional: true,
+        languages: "English",
+        note: "May invent words on silence or noise.",
+        engine_ready: true,
+        experimental: false,
+    },
+    Model {
+        id: "whisper-medium-en",
+        name: "Whisper medium.en",
+        maker: "OpenAI",
+        kind: Kind::Speech,
+        summary: "Large, slow Whisper for English. Needs a strong computer.",
+        detail: "OpenAI Whisper medium.en (English-only), int8, via sherpa-onnx. About 950 MB on disk.",
+        ram_mb: 2600,
+        license: "MIT",
+        credit: "OpenAI Whisper medium.en, MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_MEDIUM_EN),
+        optional: true,
+        languages: "English",
+        note: "Experimental: slow on CPU and heavy on memory; Parakeet 0.6B is both more accurate and faster. Not tested by us end to end.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "whisper-distil-small-en",
+        name: "Distil-Whisper small.en",
+        maker: "Hugging Face",
+        kind: Kind::Speech,
+        summary: "A faster, slimmer small English Whisper made by distillation.",
+        detail: "Distil-Whisper small.en: Whisper small.en distilled by Hugging Face to run faster with similar accuracy on English. int8, via sherpa-onnx.",
+        ram_mb: 800,
+        license: "MIT",
+        credit: "Distil-Whisper small.en (Hugging Face), MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_DISTIL_SMALL_EN),
+        optional: true,
+        languages: "English",
+        note: "Experimental: not tested by us end to end.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "whisper-distil-medium-en",
+        name: "Distil-Whisper medium.en",
+        maker: "Hugging Face",
+        kind: Kind::Speech,
+        summary: "Near medium.en accuracy with a much smaller, faster decoder. English only.",
+        detail: "Distil-Whisper medium.en: distilled from Whisper medium.en by Hugging Face (about 6x faster than Whisper large-v2 on the model card). int8, via sherpa-onnx.",
+        ram_mb: 1500,
+        license: "MIT",
+        credit: "Distil-Whisper medium.en (Hugging Face), MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_DISTIL_MEDIUM_EN),
+        optional: true,
+        languages: "English",
+        note: "Experimental: not tested by us end to end. Parakeet 0.6B is still the better choice on speed and accuracy.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "whisper-turbo",
+        name: "Whisper large-v3 turbo",
+        maker: "OpenAI",
+        kind: Kind::Speech,
+        summary: "The best Whisper for many languages: near large-v3 accuracy, much faster. Heavy download.",
+        detail: "OpenAI Whisper large-v3-turbo (pruned decoder), 99 languages with auto-detect, int8, via sherpa-onnx. About 1 GB on disk.",
+        ram_mb: 2800,
+        license: "MIT",
+        credit: "OpenAI Whisper large-v3-turbo, MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_TURBO),
+        optional: true,
+        languages: "99 languages incl. Hindi, Arabic, Chinese, Japanese",
+        note: "Experimental: needs 8 GB+ of memory and is slow on CPU; may invent words on silence. Not tested by us end to end.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "whisper-distil-large-v3",
+        name: "Distil-Whisper large-v3",
+        maker: "Hugging Face",
+        kind: Kind::Speech,
+        summary: "Large-v3 quality on English in a faster package. English only.",
+        detail: "Distil-Whisper large-v3, distilled by Hugging Face from Whisper large-v3 (within about 1% WER of it on the model card, several times faster). int8, via sherpa-onnx. About 1 GB on disk.",
+        ram_mb: 2700,
+        license: "MIT",
+        credit: "Distil-Whisper large-v3 (Hugging Face), MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::WHISPER_DISTIL_LARGE_V3),
+        optional: true,
+        languages: "English",
+        note: "Experimental: needs 8 GB+ of memory. Parakeet 0.6B v2 is lighter and benchmarks in the same range on English. Not tested by us end to end.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "gigaam-ru",
+        name: "GigaAM v3 Russian",
+        maker: "SberDevices",
+        kind: Kind::Speech,
+        summary: "Russian speech recognition from the GigaAM v3 CTC model, with a clean licence.",
+        detail: "GigaAM v3 CTC (Russian), exported to sherpa-onnx (NeMo CTC), int8.",
+        ram_mb: 420,
+        license: "MIT",
+        credit: "GigaAM v3 (SberDevices/GigaChat team), MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::GIGAAM_RU),
+        optional: true,
+        languages: "Russian",
+        note: "Experimental: not tested by us end to end. Parakeet v3 also covers Russian.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "nemo-ja",
+        name: "Parakeet Japanese 0.6B",
+        maker: "NVIDIA",
+        kind: Kind::Speech,
+        summary: "Japanese speech recognition from NVIDIA Parakeet. Large download.",
+        detail: "NVIDIA parakeet-tdt_ctc-0.6b-ja, CTC head, int8. NVIDIA reports character error rates of about 6 to 13% on JSUT, Common Voice and TEDxJP.",
+        ram_mb: 1100,
+        license: "CC-BY-4.0",
+        credit: "NVIDIA Parakeet TDT-CTC 0.6B Japanese, CC-BY-4.0, via sherpa-onnx",
+        source: Source::Files(catalog_data::NEMO_JA),
+        optional: true,
+        languages: "Japanese",
+        note: "Experimental: not tested by us end to end.",
+        engine_ready: true,
+        experimental: true,
+    },
+    Model {
+        id: "moonshine-base-en",
+        name: "Moonshine base",
+        maker: "Useful Sensors",
+        kind: Kind::Speech,
+        summary: "Tiny, very fast English recognition built for edge devices.",
+        detail: "Moonshine base English, int8, via sherpa-onnx. Designed for short, live speech.",
+        ram_mb: 300,
+        license: "MIT",
+        credit: "Moonshine (Useful Sensors), MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::MOONSHINE_BASE_EN),
+        optional: true,
+        languages: "English",
+        note: "Coming soon: Voicio's speech engine cannot run Moonshine yet.",
+        engine_ready: false,
+        experimental: false,
+    },
+    Model {
+        id: "moonshine-tiny-en",
+        name: "Moonshine tiny",
+        maker: "Useful Sensors",
+        kind: Kind::Speech,
+        summary: "The smallest and fastest English model in the library.",
+        detail: "Moonshine tiny English, int8, via sherpa-onnx.",
+        ram_mb: 200,
+        license: "MIT",
+        credit: "Moonshine (Useful Sensors), MIT, via sherpa-onnx (csukuangfj)",
+        source: Source::Files(catalog_data::MOONSHINE_TINY_EN),
+        optional: true,
+        languages: "English",
+        note: "Coming soon: Voicio's speech engine cannot run Moonshine yet.",
+        engine_ready: false,
+        experimental: false,
+    },
+    Model {
+        id: "canary-180m-flash",
+        name: "Canary 180M Flash",
+        maker: "NVIDIA",
+        kind: Kind::Speech,
+        summary: "Small NVIDIA model for English, German, French and Spanish that can also translate.",
+        detail: "NVIDIA Canary-180M-Flash (encoder-decoder), English, Spanish, German and French, int8, via sherpa-onnx.",
+        ram_mb: 400,
+        license: "CC-BY-4.0",
+        credit: "NVIDIA Canary 180M Flash, CC-BY-4.0, via sherpa-onnx",
+        source: Source::Files(catalog_data::CANARY_180M),
+        optional: true,
+        languages: "English, Spanish, German, French",
+        note: "Coming soon: Voicio's speech engine cannot run Canary yet.",
+        engine_ready: false,
+        experimental: false,
+    },
+    Model {
+        id: "silero-vad-int8",
+        name: "Silero VAD int8",
+        maker: "Silero",
+        kind: Kind::VoiceDetection,
+        summary: "A quarter-size copy of the default voice detector. Same job, smaller file.",
+        detail: "Silero VAD v5 quantised to int8 (about 0.2 MB).",
+        ram_mb: 3,
+        license: "MIT",
+        credit: "Silero VAD, MIT licence, int8 export via sherpa-onnx",
+        source: Source::Files(catalog_data::SILERO_INT8),
+        optional: true,
+        languages: "Any language",
+        note: "Coming soon: Voicio loads one fixed voice-detector file today, and the saving is tiny.",
+        engine_ready: false,
+        experimental: false,
+    },
 ];
 
-/// Optional language packs for the Model library.
+/// Every model in the catalog.
+pub fn all() -> impl Iterator<Item = &'static Model> {
+    CATALOG.iter()
+}
+
+/// Optional language packs for the Model library (optional cleanup models are listed by `cleanup_models`, not here).
 pub fn library() -> impl Iterator<Item = &'static Model> {
-    CATALOG.iter().filter(|m| m.optional)
+    CATALOG.iter().filter(|m| m.optional && m.kind != Kind::Cleanup)
+}
+
+/// Models offered as text clean-up, S1-mini first.
+pub fn cleanup_models() -> impl Iterator<Item = &'static Model> {
+    CATALOG.iter().filter(|m| m.kind == Kind::Cleanup)
+}
+
+/// The GGUF file of a cleanup model, relative to the models folder.
+pub fn cleanup_file(m: &Model) -> &'static str {
+    m.files().iter().map(|f| f.path).find(|p| p.ends_with(".gguf")).unwrap_or_default()
 }
 
 pub fn model(id: &str) -> Option<&'static Model> {
@@ -426,11 +744,16 @@ pub enum Status {
     Incomplete,
 }
 
+/// The file exists with the right size and can be opened (an unreadable file is not installed).
+pub(crate) fn present(dir: &Path, f: &FileSpec) -> bool {
+    let path = dir.join(f.path);
+    std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() == f.size) && std::fs::File::open(&path).is_ok()
+}
+
 /// Fast check by presence and size: enough to decide whether dictation can start.
 pub fn status(dir: &Path, model: &Model) -> Status {
-    let present = |f: &FileSpec| std::fs::metadata(dir.join(f.path)).is_ok_and(|m| m.len() == f.size);
     let files = model.files();
-    let found = files.iter().filter(|f| present(f)).count();
+    let found = files.iter().filter(|f| present(dir, f)).count();
     if found == files.len() {
         Status::Installed
     } else if found == 0 {
@@ -457,8 +780,20 @@ pub fn can_dictate(dir: &Path, tier: Tier) -> bool {
     tier.models().filter(|m| m.kind != Kind::Cleanup).all(|m| status(dir, m) == Status::Installed)
 }
 
-pub fn cleanup_installed(dir: &Path) -> bool {
-    model("s1-mini").is_some_and(|m| status(dir, m) == Status::Installed)
+/// Like [`can_dictate`], but a chosen speech model (an installed language pack) stands in for the
+/// tier's own speech model, so a custom model works without the tier's one being downloaded too.
+pub fn can_dictate_with(dir: &Path, tier: Tier, speech: Option<&Model>) -> bool {
+    match speech {
+        Some(m) if status(dir, m) == Status::Installed => {
+            tier.models().filter(|t| t.kind == Kind::VoiceDetection).all(|t| status(dir, t) == Status::Installed)
+        }
+        _ => can_dictate(dir, tier),
+    }
+}
+
+/// The cleanup model `id` (a catalog id of Kind::Cleanup) is fully installed.
+pub fn cleanup_model_installed(dir: &Path, id: &str) -> bool {
+    model(id).is_some_and(|m| m.kind == Kind::Cleanup && status(dir, m) == Status::Installed)
 }
 
 /// Models of a tier that still need downloading.
@@ -466,7 +801,82 @@ pub fn missing(dir: &Path, tier: Tier) -> Vec<&'static Model> {
     tier.models().filter(|m| status(dir, m) != Status::Installed).collect()
 }
 
-/// Full check: re-hashes every file. Slow for the big models, so only on request.
+/// Re-hashes the given installed models and deletes any file whose checksum differs (a same-size
+/// corrupt file passes `status` but crashes the native loader). Returns the names of the models that
+/// were damaged; they show as incomplete afterwards, so the Models page offers the download again.
+pub fn remove_damaged(dir: &Path, models: &[&Model]) -> Vec<&'static str> {
+    let mut cache = Verified::load(dir);
+    let mut changed = false;
+    let mut damaged = Vec::new();
+    for model in models.iter().filter(|m| status(dir, m) != Status::Missing) {
+        let mut bad = false;
+        for file in model.files() {
+            let path = dir.join(file.path);
+            if !path.is_file() {
+                continue;
+            }
+            let stamp = Verified::stamp(&path);
+            if stamp.is_some() && cache.0.get(file.path) == stamp.as_ref() {
+                continue; // same size and modification time as when it last hashed correctly
+            }
+            match install::sha256_file(&path) {
+                Ok(d) if d == file.sha256 => {
+                    if let Some(stamp) = stamp {
+                        cache.0.insert(file.path.to_string(), stamp);
+                        changed = true;
+                    }
+                }
+                Ok(_) => {
+                    let _ = std::fs::remove_file(&path);
+                    changed |= cache.0.remove(file.path).is_some();
+                    bad = true;
+                }
+                Err(_) => {} // unreadable right now: leave it; `status` already says not installed
+            }
+        }
+        if bad {
+            damaged.push(model.name);
+        }
+    }
+    if changed {
+        cache.save(dir);
+    }
+    damaged
+}
+
+/// `.verified` in the models folder: (size, mtime) of files that already hashed correctly, so
+/// the next start does not re-read 650 MB. A file that changes in any way is hashed again.
+struct Verified(std::collections::HashMap<String, (u64, u128)>);
+
+impl Verified {
+    fn stamp(path: &Path) -> Option<(u64, u128)> {
+        let m = std::fs::metadata(path).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some((m.len(), t.as_nanos()))
+    }
+
+    fn load(dir: &Path) -> Self {
+        let text = std::fs::read_to_string(dir.join(".verified")).unwrap_or_default();
+        let mut map = std::collections::HashMap::new();
+        for line in text.lines() {
+            let mut p = line.splitn(3, '\t');
+            if let (Some(Ok(size)), Some(Ok(nanos)), Some(path)) = (p.next().map(str::parse), p.next().map(str::parse), p.next()) {
+                map.insert(path.to_string(), (size, nanos));
+            }
+        }
+        Verified(map)
+    }
+
+    fn save(&self, dir: &Path) {
+        let text: String = self.0.iter().map(|(path, (size, nanos))| format!("{size}\t{nanos}\t{path}\n")).collect();
+        let tmp = dir.join(".verified.tmp");
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, dir.join(".verified"));
+        }
+    }
+}
+
+/// Full check: re-hashes every file (ignoring the `.verified` cache). Slow for the big models, so only on request.
 pub fn verify(dir: &Path, model: &Model) -> Result<(), String> {
     for file in model.files() {
         let path = dir.join(file.path);
@@ -510,6 +920,24 @@ mod tests {
     }
 
     #[test]
+    fn every_entry_is_pinned_and_unique() {
+        let mut ids = std::collections::HashSet::new();
+        for m in CATALOG {
+            assert!(ids.insert(m.id), "duplicate id {}", m.id);
+            assert!(!m.summary.is_empty() && !m.license.is_empty() && !m.credit.is_empty(), "{}", m.id);
+            for f in m.files() {
+                assert!(f.size > 0 && f.sha256.len() == 64 && f.sha256.bytes().all(|b| b.is_ascii_hexdigit()), "{} {}", m.id, f.path);
+                if let Source::Files(_) = m.source {
+                    assert!(f.url.starts_with("https://"), "{} {}", m.id, f.path);
+                }
+            }
+            if !m.engine_ready {
+                assert!(!m.note.is_empty(), "{} needs a note explaining why it is not ready", m.id);
+            }
+        }
+    }
+
+    #[test]
     fn status_notices_missing_and_truncated_files() {
         let dir = tempfile::tempdir().unwrap();
         let m = model("silero-vad").unwrap();
@@ -517,6 +945,64 @@ mod tests {
         std::fs::write(dir.path().join("silero_vad.onnx"), b"short").unwrap();
         assert_eq!(status(dir.path(), m), Status::Missing); // wrong size does not count as present
         assert!(!tier_installed(dir.path(), Tier::Lite));
+    }
+
+    #[test]
+    fn same_size_corrupt_file_is_found_and_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = model("silero-vad").unwrap();
+        let f = &m.files()[0];
+        std::fs::write(dir.path().join(f.path), vec![7u8; f.size as usize]).unwrap();
+        assert_eq!(status(dir.path(), m), Status::Installed); // size alone looks fine
+        assert_eq!(remove_damaged(dir.path(), &[m]), vec![m.name]);
+        assert_eq!(status(dir.path(), m), Status::Missing);
+        assert!(remove_damaged(dir.path(), &[m]).is_empty()); // nothing installed: nothing to report
+    }
+
+    #[test]
+    fn verified_files_are_not_hashed_again_until_they_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = model("silero-vad").unwrap();
+        let f = &m.files()[0];
+        let path = dir.path().join(f.path);
+        std::fs::write(&path, vec![7u8; f.size as usize]).unwrap();
+        // pretend the bytes are right: a stamp recorded for the current (size, mtime) skips the hash
+        let mut cache = Verified(Default::default());
+        cache.0.insert(f.path.to_string(), Verified::stamp(&path).unwrap());
+        cache.save(dir.path());
+        assert!(remove_damaged(dir.path(), &[m]).is_empty(), "trusted from .verified");
+        assert!(path.exists());
+        // touching the file invalidates the stamp, so the bad content is found
+        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        drop(file);
+        assert_eq!(remove_damaged(dir.path(), &[m]), vec![m.name]);
+    }
+
+    #[test]
+    fn missing_bytes_follow_what_is_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = model("s1-mini").unwrap();
+        assert_eq!(m.missing_bytes(dir.path()), m.download_bytes());
+        let small = &m.files()[2]; // NOTICE
+        std::fs::create_dir_all(dir.path().join("s1-mini")).unwrap();
+        std::fs::File::create(dir.path().join(small.path)).unwrap().set_len(small.size).unwrap();
+        assert_eq!(m.missing_bytes(dir.path()), m.download_bytes() - small.size);
+        let archive = model("parakeet-110m").unwrap();
+        assert_eq!(archive.missing_bytes(dir.path()), archive.download_bytes());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_file_is_not_installed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let m = model("silero-vad").unwrap();
+        let path = dir.path().join(m.files()[0].path);
+        std::fs::File::create(&path).unwrap().set_len(m.files()[0].size).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable = std::fs::File::open(&path).is_ok(); // root ignores modes
+        assert_eq!(status(dir.path(), m) == Status::Installed, readable);
     }
 
     #[test]
@@ -538,12 +1024,22 @@ mod tests {
             }
         }
         assert!(can_dictate(dir.path(), Tier::Standard));
-        assert!(!cleanup_installed(dir.path()));
+        assert!(!cleanup_model_installed(dir.path(), "s1-mini"));
+    }
+
+    #[test]
+    fn cleanup_models_have_a_gguf_and_stay_out_of_the_language_library() {
+        assert_eq!(cleanup_models().next().unwrap().id, "s1-mini");
+        for m in cleanup_models() {
+            assert!(cleanup_file(m).ends_with(".gguf"), "{}", m.id);
+        }
+        assert!(library().all(|m| m.kind != Kind::Cleanup));
+        assert!(cleanup_models().filter(|m| m.optional).count() >= 3);
     }
 
     #[test]
     fn library_packs_are_pinned_and_honest_about_engine_support() {
-        assert_eq!(library().count(), 7);
+        assert_eq!(library().count(), 20);
         for m in library() {
             assert!(!m.languages.is_empty());
             assert!(!Tier::ALL.iter().any(|t| t.model_ids().contains(&m.id)), "{} must not be in a tier", m.id);
@@ -597,5 +1093,21 @@ mod tests {
             assert!(!Tier::ALL.iter().any(|t| t.model_ids().contains(&m.id)));
         }
         assert!(library().any(|m| m.experimental));
+    }
+}
+
+#[cfg(test)]
+mod chosen_speech_tests {
+    use super::*;
+
+    #[test]
+    fn a_chosen_model_is_enough_when_the_tiers_own_is_missing() {
+        let dir = std::env::temp_dir().join(format!("voicio-cds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // nothing installed: neither the tier nor a chosen model can dictate
+        assert!(!can_dictate(&dir, Tier::Standard));
+        assert!(!can_dictate_with(&dir, Tier::Standard, model("whisper-tiny-en")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

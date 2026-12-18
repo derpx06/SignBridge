@@ -4,8 +4,18 @@ Name=Voicio
 Comment=Private, on-device dictation
 Exec=voicio
 Icon=io.github.voicio.Voicio
+Keywords=dictation;speech;voice;typing;transcribe;
 Categories=Utility;Accessibility;
 Terminal=false
 StartupNotify=false
 StartupWMClass=io.github.voicio.Voicio
 X-GNOME-UsesNotifications=true
+Actions=Toggle;Settings;
+
+[Desktop Action Toggle]
+Name=Start or stop dictation
+Exec=voicio toggle
+
+[Desktop Action Settings]
+Name=Settings
+Exec=voicio settings

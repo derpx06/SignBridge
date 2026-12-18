@@ -4,6 +4,7 @@
 #   ./install.sh --no-models     skip the model download (run `voicio models install` later)
 #   ./install.sh --no-service    do not start/enable the background service (for testing)
 #   ./install.sh --uninstall     remove Voicio (downloaded models and your settings are kept)
+#   ./install.sh --purge         remove Voicio and also its settings, history, API keys and models
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -13,8 +14,27 @@ UNIT=$UNITS/voicio.service
 APP_ID=io.github.voicio.Voicio
 DESKTOP=$HOME/.local/share/applications/$APP_ID.desktop
 ICON=$HOME/.local/share/icons/hicolor/scalable/apps/$APP_ID.svg
+METAINFO=$HOME/.local/share/metainfo/$APP_ID.metainfo.xml
+ICONS=$HOME/.local/share/icons/hicolor
+AUTOSTART=$HOME/.config/autostart/io.github.voicio.desktop
 UUID=voicio@derpx06.github.io
+LEGACY_UNITS="whispr.service whispr-engine.service" # the app was called Whispr before it became Voicio
 EXT=$HOME/.local/share/gnome-shell/extensions/$UUID
+
+remove_legacy() {
+  for unit in $LEGACY_UNITS; do
+    if [ -f "$UNITS/$unit" ]; then
+      systemctl --user disable --now "$unit" 2>/dev/null || true
+      rm -f "$UNITS/$unit"
+    fi
+  done
+  command -v gnome-extensions >/dev/null && gnome-extensions disable whispr@whispr.local 2>/dev/null || true
+  rm -rf "$HOME/.local/share/gnome-shell/extensions/whispr@whispr.local" \
+    "$HOME/.local/bin/whispr" "$HOME/.local/bin/whispr-engine" \
+    "$HOME/.local/share/applications/io.github.whispr.Whispr.desktop" \
+    "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.whispr.Whispr.svg" \
+    "$HOME/.config/autostart/io.github.whispr.desktop"
+}
 
 # How to dictate, from the key and mode the running agent actually bound (the desktop may have given
 # it another key, or not answered yet): `voicio status` ends with "shortcut=KEY mode=MODE".
@@ -36,13 +56,14 @@ how_to_dictate() {
   esac
 }
 
-MODELS=1; SERVICE=1; UNINSTALL=0
+MODELS=1; SERVICE=1; UNINSTALL=0; PURGE=0
 for arg in "$@"; do
   case "$arg" in
     --no-models) MODELS=0 ;;
     --no-service) SERVICE=0 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --purge) UNINSTALL=1; PURGE=1 ;;
+    -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option $arg (see --help)"; exit 2 ;;
   esac
 done
@@ -50,9 +71,17 @@ done
 if [ "$UNINSTALL" = 1 ]; then
   if [ "$SERVICE" = 1 ]; then systemctl --user disable --now voicio.service 2>/dev/null || true; fi
   command -v gnome-extensions >/dev/null && gnome-extensions disable "$UUID" 2>/dev/null || true
-  rm -rf "$BIN/voicio" "$BIN/voicio-engine" "$UNIT" "$EXT" "$DESKTOP" "$ICON" "$HOME/.config/autostart/io.github.voicio.desktop"
+  rm -rf "$BIN/voicio" "$BIN/voicio-engine" "$UNIT" "$EXT" "$DESKTOP" "$ICON" "$METAINFO" "$AUTOSTART"
+  rm -f "$ICONS"/{48x48,128x128,256x256,512x512}/apps/$APP_ID.png
   if [ "$SERVICE" = 1 ]; then systemctl --user daemon-reload 2>/dev/null || true; fi
-  echo "Voicio removed. Downloaded models and settings were kept (voicio models folder, ~/.config/voicio)."
+  remove_legacy
+  if [ "$PURGE" = 1 ]; then
+    rm -rf "$HOME/.config/voicio" "$HOME/.local/share/voicio" "$HOME/.cache/voicio"
+    command -v dconf >/dev/null && dconf reset -f /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/voicio/ 2>/dev/null || true
+    echo "Voicio removed, with its settings, history, API keys and models."
+  else
+    echo "Voicio removed. Downloaded models and settings were kept (run with --purge to delete them too)."
+  fi
   exit 0
 fi
 
@@ -63,12 +92,21 @@ done
 if [ "$(uname -s)" != Linux ]; then echo "this package is for Linux"; exit 1; fi
 
 echo "Installing Voicio..."
+remove_legacy
+# The systemd unit starts Voicio; an XDG autostart entry as well would start it twice.
+if [ "$SERVICE" = 1 ]; then rm -f "$AUTOSTART"; fi
+mkdir -p "$HOME/.config/voicio" "$HOME/.local/share/voicio"
+chmod 700 "$HOME/.config/voicio" "$HOME/.local/share/voicio"
 if [ "$SERVICE" = 1 ]; then systemctl --user stop voicio.service 2>/dev/null || true; fi
 install -Dm755 "$HERE/bin/voicio" "$BIN/voicio"
 install -Dm755 "$HERE/bin/voicio-engine" "$BIN/voicio-engine"
 install -Dm644 "$HERE/share/$APP_ID.desktop" "$DESKTOP"
-sed -i "s|^Exec=voicio$|Exec=$BIN/voicio|" "$DESKTOP"
+sed -i -E "s#^Exec=voicio( |\$)#Exec=\"$BIN/voicio\"\1#" "$DESKTOP"
 install -Dm644 "$HERE/share/voicio.svg" "$ICON"
+install -Dm644 "$HERE/share/$APP_ID.metainfo.xml" "$METAINFO"
+for png in "$HERE"/share/icons/hicolor/*/apps/$APP_ID.png; do
+  [ -f "$png" ] && install -Dm644 "$png" "$ICONS/${png#"$HERE"/share/icons/hicolor/}"
+done
 gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 
@@ -78,9 +116,10 @@ cat > "$UNIT" <<EOF
 Description=Voicio on-device dictation
 PartOf=graphical-session.target
 After=graphical-session.target
+StartLimitIntervalSec=0
 
 [Service]
-ExecStart=$BIN/voicio
+ExecStart="$BIN/voicio"
 Restart=on-failure
 RestartSec=2
 # Safety net only: the app keeps Lite and Standard under 1 GB by itself.
@@ -112,7 +151,8 @@ fi
 if command -v gnome-shell >/dev/null && [ -d "$HERE/share/$UUID" ]; then
   rm -rf "$EXT"; mkdir -p "$(dirname "$EXT")"
   cp -r "$HERE/share/$UUID" "$EXT"
-  command -v glib-compile-schemas >/dev/null && glib-compile-schemas "$EXT/schemas" || true
+  if command -v glib-compile-schemas >/dev/null; then glib-compile-schemas "$EXT/schemas"
+  elif [ ! -f "$EXT/schemas/gschemas.compiled" ]; then echo "warning: glib-compile-schemas is missing (install libglib2.0-bin / glib2), the GNOME extension needs it."; fi
   if [ "$SERVICE" = 1 ] && gnome-extensions enable "$UUID" 2>/dev/null && gnome-extensions info "$UUID" 2>/dev/null | grep -q "State: ACTIVE"; then
     echo "GNOME extension active (live typing)."
   else

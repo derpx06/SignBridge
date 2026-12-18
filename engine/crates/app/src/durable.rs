@@ -8,7 +8,7 @@ use std::path::Path;
 /// Writes `bytes` to `path` atomically (temp file in the same folder, fsync, rename).
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        private_dir(dir)?;
     }
     let tmp = path.with_extension(format!("{}.tmp", path.extension().and_then(|e| e.to_str()).unwrap_or("dat")));
     let mut options = std::fs::OpenOptions::new();
@@ -19,10 +19,27 @@ pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(&tmp)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?; // a stale temp file may be wider
+    }
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
     std::fs::rename(&tmp, path)
+}
+
+/// Creates `dir` (and parents) owner-only (0700) when missing; an existing folder is left as it is.
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    b.create(dir)
 }
 
 /// Moves an unreadable file aside (`name.bad`, `name.bad.1`, ...) so a fresh one can be written
@@ -61,6 +78,13 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+            let nested = d.join("new/inner/b.toml");
+            write(&nested, b"x").unwrap();
+            assert_eq!(std::fs::metadata(nested.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+            std::fs::write(d.join("c.toml.tmp"), b"stale").unwrap(); // a wider stale temp file is tightened
+            std::fs::set_permissions(d.join("c.toml.tmp"), std::fs::Permissions::from_mode(0o644)).unwrap();
+            write(&d.join("c.toml"), b"y").unwrap();
+            assert_eq!(std::fs::metadata(d.join("c.toml")).unwrap().permissions().mode() & 0o777, 0o600);
         }
     }
 

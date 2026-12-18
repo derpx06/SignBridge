@@ -48,7 +48,26 @@ impl Drop for Meter {
     }
 }
 
+fn peak_of(peak: &Arc<AtomicU32>, loudest: f32) {
+    peak.fetch_max(loudest.to_bits(), Ordering::Relaxed);
+}
+
 fn run(device: &str, peak: &Arc<AtomicU32>, stop: &Arc<AtomicBool>) -> Result<(), String> {
+    if let Some(node) = crate::audio::source_target(device) {
+        // same input as dictation, without touching the system default or a Bluetooth headset
+        let p = peak.clone();
+        let mut child = crate::audio::open_source(
+            &node,
+            move |d| peak_of(&p, d.iter().fold(0.0, |m: f32, s| s.abs().max(m))),
+            |_| {},
+        )?;
+        while !stop.load(Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(());
+    }
     let device = crate::audio::input_device(device).ok_or("no microphone found")?;
     let supported = device.default_input_config().map_err(|e| format!("microphone: {e}"))?;
     let config = supported.config();

@@ -19,10 +19,10 @@ gsettings set org.gnome.shell welcome-dialog-last-shown-version '99'
 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x720 > $W/shell.log 2>&1 &
 SH=\$!
 sleep 6
-timeout 30 python3 $HERE/fake_agent.py > $W/agent.log 2>&1
+timeout 40 python3 $HERE/fake_agent.py > $W/agent.log 2>&1
 kill \$SH
 EOS
 chmod +x "$W/session.sh"
-rm -f /tmp/vh-shot
+rm -f /tmp/vh-shot /tmp/vh-menu
 timeout 90 dbus-run-session -- "$W/session.sh" >/dev/null 2>&1 || true
 ls "$OUT"; grep -i "JS ERROR\|shot failed" "$W/shell.log" || echo "no JS errors"

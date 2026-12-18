@@ -16,7 +16,8 @@ pub fn parse(tsv: &str) -> Vec<Case> {
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .filter_map(|l| {
             let mut p = l.splitn(3, '\t');
-            Some(Case { category: p.next()?.into(), input: p.next()?.into(), reference: p.next()?.into() })
+            // a literal \n in the file is a line break (emails.tsv)
+            Some(Case { category: p.next()?.into(), input: p.next()?.into(), reference: p.next()?.replace("\\n", "\n") })
         })
         .collect()
 }
@@ -160,14 +161,20 @@ mod tests {
 /// Runs the rules baseline and (if given) a model over the file and prints both reports.
 pub fn run(file: &std::path::Path, cleaner: Option<(&str, &voicio_engine::cleanup::Cleaner)>, verbose: bool, style: voicio_engine::style::CleanupStyle) {
     let cases = parse(&std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{}: {e}", file.display())));
-    let baseline: Vec<Outcome> = cases.iter().map(|c| Outcome { text: rule_clean(&c.input), model_said: None, used_model: false, millis: 0.0 }).collect();
+    let style_for = |c: &Case| {
+        // "email-sign" rows run with the custom instruction that names the sender
+        let s = style.clone();
+        if c.category == "email-sign" { s.with_instructions("Sign emails as Manas.") } else { s }
+    };
+    let baseline: Vec<Outcome> = cases.iter().map(|c| Outcome { text: voicio_engine::cleanup::rules(&c.input, &style_for(c).resolve(&c.input)), model_said: None, used_model: false, millis: 0.0 }).collect();
     print("rules only (no model)", &score(&cases, &baseline));
     let Some((name, cleaner)) = cleaner else { return };
     let mut outcomes = Vec::new();
     let mut raw_outcomes = Vec::new();
     for case in &cases {
         let t = std::time::Instant::now();
-        let (cleaned, said) = cleaner.clean_traced(&case.input, &style.resolve(&case.input));
+        let (st, input, _) = style_for(case).resolve_text(&case.input);
+        let (cleaned, said) = cleaner.clean_traced(&input, &st);
         let millis = t.elapsed().as_secs_f64() * 1000.0;
         if verbose && cleaned.text.trim() != case.reference.trim() {
             println!("[{}] {}\n   model: {:?}\n   got:   {}\n   want:  {}", case.category, case.input, said, cleaned.text, case.reference);
@@ -175,6 +182,15 @@ pub fn run(file: &std::path::Path, cleaner: Option<(&str, &voicio_engine::cleanu
         let raw_text = said.first().filter(|s| !s.trim().is_empty()).cloned().unwrap_or_else(|| cleaned.text.clone());
         raw_outcomes.push(Outcome { text: raw_text, model_said: None, used_model: true, millis });
         outcomes.push(Outcome { text: cleaned.text, model_said: said.first().cloned().or_else(|| (!cleaned.used_model && case.input.split_whitespace().count() >= 4).then(String::new)), used_model: cleaned.used_model, millis });
+    }
+    if let Some(path) = std::env::var_os("VOICIO_EVAL_DUMP") {
+        // every case: category, input, got, want, exact, word errors (line breaks as \n), for before/after tables
+        let esc = |t: &str| t.replace('\n', "\\n");
+        let rows: String = cases.iter().zip(&outcomes).map(|(c, o)| {
+            let (e, _) = word_errors(&c.reference, &o.text);
+            format!("{}\t{}\t{}\t{}\t{}\t{}\n", c.category, esc(&c.input), esc(&o.text), esc(&c.reference), u8::from(o.text.trim() == c.reference.trim()), e)
+        }).collect();
+        let _ = std::fs::write(path, rows);
     }
     print(&format!("{name}: what the user gets (model + guardrail + rules fallback)"), &score(&cases, &outcomes));
     print(&format!("{name}: model answers with NO guardrail (shows model quality)"), &score(&cases, &raw_outcomes));

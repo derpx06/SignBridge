@@ -1,0 +1,69 @@
+== rules only (no model): cargo test rules_baseline
+emails, rules only: exact 30/39, WER 0.1%
+correct        WER   0.0%  (0/210)
+disfluency     WER   2.7%  (4/150)
+formatting     WER   4.0%  (8/201)
+grammar        WER   6.6%  (19/290)
+longform       WER   0.4%  (1/239)
+other-language WER   0.0%  (0/31)
+selfcorrect    WER   0.0%  (0/35)
+short          WER   0.0%  (0/25)
+trap           WER   0.7%  (1/138)
+TOTAL          WER   2.5%  (33/1319)
+
+== cleanup, eval/fluency.tsv
+category        n   exact%     WER%
+correct        21     90.5      0.0
+disfluency     16     75.0      1.3
+formatting     24     87.5      2.5
+grammar        23     47.8      3.4
+longform        8     50.0      2.5
+other-language    3    100.0      0.0
+selfcorrect     6    100.0      0.0
+short           7     85.7      0.0
+trap           17     88.2      0.0
+ALL           125     77.6      1.7
+over-edited correct sentences: 2/21   meaning changes: 5   guardrail rejected: 5/121   latency p50 1616 ms p95 2948 ms
+category        n   exact%     WER%
+correct        21     81.0      2.9
+
+== cleanup, eval/reallife.tsv
+category        n   exact%     WER%
+chat            6     50.0      5.0
+command        30     76.7      2.2
+email           5     60.0      0.0
+hesitation      3     66.7      5.4
+indian-english    3    100.0      0.0
+names           3     66.7      2.7
+notes           2     50.0      4.2
+numbers         4    100.0      0.0
+selfcorrect     2     50.0     10.0
+standup         3    100.0      0.0
+tech            4     75.0      2.1
+trap            3    100.0      0.0
+ALL            68     75.0      2.2
+over-edited correct sentences: 0/0   meaning changes: 3   guardrail rejected: 13/68   latency p50 2092 ms p95 3002 ms
+
+== cleanup, eval/emails.tsv (semi-formal,auto,email)
+category        n   exact%     WER%
+email          25     88.0      0.4
+email-asr       2    100.0      0.0
+email-correct    3    100.0      0.0
+email-sign      4    100.0      0.0
+email-spoken    5     60.0      1.1
+ALL            39     87.2      0.5
+over-edited correct sentences: 0/0   meaning changes: 1   guardrail rejected: 16/39   latency p50 2350 ms p95 3884 ms
+category        n   exact%     WER%
+email          25      0.0     23.9
+email-asr       2      0.0     31.8
+email-correct    3      0.0     45.0
+email-sign      4      0.0     38.3
+email-spoken    5      0.0     56.0
+
+== latency / memory (fluency run)
+latency p50 0 ms p95 0 ms
+latency p50 1814 ms p95 3478 ms
+rss after run 376 MB, peak 431 MB
+
+== speech, clean LibriSpeech
+TOTAL 2.91% WER (59/2028 words) over 100 files, 774s audio, RTF 0.078 incl. diarization, peak RSS 326 MB

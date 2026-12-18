@@ -1,0 +1,168 @@
+Parakeet TDT 110M int8 (English) loaded with 2 threads, rss 181 MB
+   0.0% WER   10.6s  1089-134686-0009.wav
+   0.0% WER    3.4s  1089-134686-0035.wav
+   0.0% WER   20.1s  1089-134691-0009.wav
+   1.8% WER   23.7s  1188-133604-0023.wav
+        ref: the colorist says first of all as my delicious paroquet was ruby so this nasty viper shall be black and then is the question can i round him off even though he is black and make him slimy and yet springy and close down clotted like a pool of black blood on the earth all the same
+        hyp: The colorist says first of all, as my delicious parquet was ruby, So this nasty viper shall be black. And then is the question can I round him off even though he is black, and make him slimy? and yet springy and close down, clotted like a pool of black blood on the earth, all the same?
+  15.1% WER   25.4s  121-123859-0001.wav
+        ref: o tis the first tis flattery in my seeing and my great mind most kingly drinks it up mine eye well knows what with his gust is greeing and to his palate doth prepare the cup if it be poison'd tis the lesser sin that mine eye loves it and doth first begin
+        hyp: Oh'tis the first'tis flattery in my seeing And my great mind most keenly drinks it up Mine eye well knows what with his gust is green, and to his palate doth prepare the cup if it be poisoned'tis the lesser sin That mine eye loves it and doth first begin
+   0.0% WER    3.3s  1221-135767-0020.wav
+   0.0% WER    4.8s  1284-1180-0003.wav
+   6.2% WER    5.3s  1284-1180-0029.wav
+        ref: sometimes it is called a crazy quilt because the patches and colors are so mixed up
+        hyp: Sometimes it is called a crazy quilt because the patches and colours are so mixed up
+   0.0% WER   10.2s  1320-122612-0010.wav
+   0.0% WER    7.8s  1320-122617-0000.wav
+   0.0% WER    5.2s  1320-122617-0026.wav
+   0.0% WER   10.3s  1580-141083-0001.wav
+   5.0% WER    5.2s  1580-141083-0027.wav
+        ref: how long would it take him to do that using every possible contraction a quarter of an hour not less
+        hyp: How long would it take him to do that, using every possible contraction a quarter of an hour or not less?
+   0.0% WER    4.0s  1580-141083-0053.wav
+   0.0% WER    2.4s  1580-141084-0025.wav
+   0.0% WER    3.0s  1995-1826-0004.wav
+   0.0% WER    7.4s  1995-1837-0003.wav
+   0.0% WER    5.6s  1995-1837-0029.wav
+   0.0% WER    2.6s  2094-142345-0004.wav
+   2.1% WER   16.1s  2094-142345-0030.wav
+        ref: totty however had descended from her chair with great swiftness and was already in retreat towards the dairy with a sort of waddling run and an amount of fat on the nape of her neck which made her look like the metamorphosis of a white suckling pig
+        hyp: Toddy, however, had descended from her chair with great swiftness, and was already in retreat towards the dairy, with a sort of waddling run, and an amount of fat on the nape of her neck which made her look like the metamorphosis of a white suckling pig.
+   0.0% WER    3.8s  2094-142345-0056.wav
+   0.0% WER   19.9s  2300-131720-0004.wav
+   0.0% WER   10.0s  2300-131720-0030.wav
+   0.0% WER    6.7s  237-126133-0011.wav
+   5.0% WER    6.8s  237-134493-0004.wav
+        ref: the air and the earth are curiously mated and intermingled as if the one were the breath of the other
+        hyp: The air and the earth are curiously mated and intermingled as if one were the breath of the other.
+  15.4% WER    5.1s  237-134500-0021.wav
+        ref: oh ever so much only he seems kind of staid and school teachery
+        hyp: Oh, ever so much only he seems kind of stayed and school teacher.
+   0.0% WER    3.7s  260-123286-0008.wav
+   0.0% WER    7.2s  260-123288-0002.wav
+   0.0% WER    2.6s  260-123288-0028.wav
+   0.0% WER    3.6s  260-123440-0003.wav
+   0.0% WER    6.2s  2830-3980-0023.wav
+   0.0% WER    3.4s  2830-3980-0049.wav
+   0.0% WER    5.8s  2830-3980-0075.wav
+  10.0% WER    4.7s  2961-961-0000.wav
+        ref: socrates begins the timaeus with a summary of the republic
+        hyp: Socrates begins the Timeus with a summary of the republic.
+   3.1% WER   11.0s  3570-5694-0011.wav
+        ref: the custom of festive gatherings probably originated in motives of conviviality and religion these motives are also present in the later development but they do not continue to be the sole motives
+        hyp: the custom of festive gatherings probably originated in motives of commity and religion. These motives are also present in the later development, but they do not continue to be the sole motives.
+   3.0% WER   10.5s  3570-5695-0014.wav
+        ref: among the country population its place is to some extent taken by savings and home comforts known through the medium of neighborhood gossip sufficiently to serve the like general purpose of pecuniary repute
+        hyp: Among the country population its place is to some extent taken by savings and home comforts known through the medium of neighbourhood gossip sufficiently to serve the like general purpose of pecuniary repute
+   0.0% WER    4.2s  3575-170457-0021.wav
+   0.0% WER    6.5s  3575-170457-0047.wav
+   5.0% WER   16.5s  3729-6852-0004.wav
+        ref: her face was an enigma for it inspired everyone with the warmest sympathy and yet if you examined it attentively there was not one beautiful feature she could not be called handsome but no one could have thought her ugly
+        hyp: Her face was an enigma for it inspired every one with the warmest sympathy and yet, if you examined it attentively, there was not one beautiful feature. She could not be called handsome, but no one could have thought her ugly.
+   0.0% WER    2.8s  3729-6852-0030.wav
+   4.9% WER   14.5s  4077-13751-0016.wav
+        ref: be it said to the honor of some of the officers entrusted with the terrible commission that when they learned its true significance they resigned their authority rather than have anything to do with what they designated a cold blooded butchery
+        hyp: Be it said to the honour of some of the officers entrusted with a terrible commission that when they learned its true significance, they resigned their authority rather than have anything to do with what they designated a cold blooded butchery.
+   2.8% WER   13.9s  4077-13754-0007.wav
+        ref: we believe in a literal resurrection and an actual hereafter in which future state shall be recognized every sanctified and authorized relationship existing here on earth of parent and child brother and sister husband and wife
+        hyp: We believe in a literal resurrection, and an actual hereafter, in which future states shall be recognized every sanctified and authorized relationship existing here on earth of parent and child, brother and sister, Husband and wife.
+  11.1% WER    3.9s  4446-2271-0011.wav
+        ref: sir harry towne mister bartley alexander the american engineer
+        hyp: Sir Harry Town, mister Bartley Alexander, the American Engineer.
+   0.0% WER    3.0s  4446-2273-0012.wav
+   0.0% WER    4.7s  4446-2275-0001.wav
+   0.0% WER    3.0s  4446-2275-0027.wav
+   0.0% WER   10.4s  4507-16021-0013.wav
+   0.0% WER   15.4s  4507-16021-0039.wav
+   0.0% WER    8.0s  4970-29093-0013.wav
+   0.0% WER    2.9s  4970-29095-0000.wav
+   2.6% WER   10.9s  4970-29095-0026.wav
+        ref: if i go to meeting at all i like best to sit in the quiet old house in germantown where the windows are all open and i can see the trees and hear the stir of the leaves
+        hyp: If I go to meeting at all, I like best to sit in the quiet old house in Germantown, where the windows are all open, and I can see the trees, and hear the stir of the leafs.
+   0.0% WER    6.6s  4992-23283-0018.wav
+   0.0% WER    8.7s  4992-41797-0015.wav
+   0.0% WER    3.1s  5105-28240-0014.wav
+   4.3% WER    8.5s  5105-28241-0008.wav
+        ref: the earth has undoubtedly entered upon a new orbit but she is not incurring any probable risk of being precipitated onto the sun
+        hyp: that the Earth has undoubtedly entered upon a new orbit, but she is not incurring any probable risk of being precipitated onto the sun.
+  11.1% WER    4.6s  5142-33396-0012.wav
+        ref: then i will get me a farm and will winter in that land now who will follow me
+        hyp: Then I will get me a farm and will win her in that land. Now who will follow me?
+   0.0% WER    4.2s  5142-33396-0038.wav
+   0.0% WER    3.3s  5142-33396-0064.wav
+   1.2% WER   25.4s  5142-36377-0014.wav
+        ref: a pretty girl and so far as i could judge by appearances a good girl too describing her generally i may say that she had a small head well carried and well set on her shoulders bright gray eyes that looked at you honestly and meant what they looked a trim slight little figure too slight for our english notions of beauty a strong american accent and a rare thing in america a pleasantly toned voice which made the accent agreeable to english ears
+        hyp: A pretty girl, and so far as I could judge by appearances, a good girl, too. Describing her generally, I may say that she had a small head, well carried, and well set on her shoulders, bright grey eyes that looked at you honestly and meant what they looked. a trim, slight little figure, too slight for our English notions of beauty, a strong American accent, and a rare thing in America, a pleasantly toned voice which made the accent agreeable to English ears,
+   0.0% WER   12.1s  5639-40744-0019.wav
+   0.0% WER    7.1s  5683-32865-0013.wav
+   5.0% WER    7.9s  5683-32866-0021.wav
+        ref: my bed was unexceptionably comfortable but in my then mood i could have wished it a great deal more modern
+        hyp: My bed was unacceptionably comfortable but in my then mood I could have wished it a great deal more modern
+   0.0% WER    4.1s  5683-32879-0021.wav
+   0.0% WER    5.1s  61-70968-0005.wav
+  40.0% WER    2.9s  61-70968-0031.wav
+        ref: silence you knave cried montfichet
+        hyp: Silence, you nave cried Montfiche.
+  21.4% WER    5.1s  61-70968-0057.wav
+        ref: these escapades are not for old gamewell lad his day has come to twilight
+        hyp: These escapadates are not for old game well lad his day has come to twilight.
+   0.0% WER    5.0s  61-70970-0020.wav
+   0.0% WER    3.3s  672-122797-0005.wav
+   0.0% WER    4.0s  672-122797-0031.wav
+   0.0% WER    6.6s  672-122797-0057.wav
+   0.0% WER    3.7s  6829-68769-0014.wav
+   5.9% WER    4.8s  6829-68769-0040.wav
+        ref: some girl has been here twice to interview my men and i have refused to admit her
+        hyp: Some girl has been in here twice to interview my men, and I have refused to admit her
+   5.6% WER   12.5s  6829-68771-0012.wav
+        ref: this was the first occasion within a generation when such an entertainment had been given at elmhurst and the only one within the memory of man where the neighbors and country people had been invited guests
+        hyp: This was the first occasion within a generation when such an entertainment had been given at Elmhurst, and the only when, within the memory of man, where the neighbors and country people had been the invited guests,
+   0.0% WER    3.5s  6930-75918-0000.wav
+   0.0% WER    5.0s  6930-76324-0005.wav
+   0.0% WER    3.3s  6930-81414-0002.wav
+   0.0% WER    8.0s  7021-79730-0005.wav
+   0.0% WER    4.8s  7021-79759-0000.wav
+   0.0% WER    5.4s  7021-85628-0021.wav
+   0.0% WER    2.2s  7127-75946-0001.wav
+   4.3% WER    9.7s  7127-75946-0027.wav
+        ref: disdainful of a success of which madame showed no acknowledgement he thought of nothing but boldly regaining the marked preference of the princess
+        hyp: Disdainful of a success of which Madame showed no acknowledgment, he thought of nothing but boldly regaining the marked preference of the princess.
+   0.0% WER    7.5s  7127-75947-0016.wav
+   0.0% WER   12.6s  7176-88083-0021.wav
+   9.1% WER    6.8s  7176-92135-0015.wav
+        ref: and so on till you get to the end when ophelia might say ah yes or something non committal of that sort
+        hyp: And so on, till you get to the end, one Ovelia might say Ah, yes, or something non committal of that sort.
+  35.7% WER    4.9s  7176-92135-0041.wav
+        ref: re enter butler and three footmen who remove the tea things hostess to guest
+        hyp: Ranger buttler and three footmen who removed the tea things hostess, two guest,
+   0.0% WER    5.5s  7729-102255-0025.wav
+   7.7% WER   26.2s  8224-274381-0005.wav
+        ref: dreading the superior power of argyle who having joined his vassals to a force levied by the public was approaching with a considerable army montrose hastened northwards in order to rouse again the marquis of huntley and the gordons who having before hastily taken arms had been instantly suppressed by the covenanters
+        hyp: Dreading the superior power of Argyll, who, having joined his vassals to a force levied by the public, was approaching with a considerable army. Montreuse, hastened northward in order to rouse again the marquis of Huntley and the Gordons, who having before hastily taken arms, had been instantly suppressed by the covenants,
+   2.2% WER   15.9s  8230-279154-0007.wav
+        ref: habit is a concept involving the occurrence of similar events at different times if the behaviourist feels confident that there is such a phenomenon as habit that can only be because he trusts his memory when it assures him that there have been other times
+        hyp: Habit is a concept involving the occurrence of similar events at different times. If the behaviorist feels confident that there is such a phenomenon as habit, that can only be because he trusts his memory. when it assures him that there have been other times.
+   0.0% WER   11.7s  8230-279154-0033.wav
+   2.1% WER   16.2s  8455-210777-0016.wav
+        ref: this i felt was paid to me as being president of the republic and i endeavoured to behave myself with such mingled humility and dignity as might befit the occasion but i could not but feel that something was wanting to the simplicity of my ordinary life
+        hyp: This, I felt, was paid to me as being present of the Republic, and I endeavoured to behave myself with such mingled humility and dignity as might befit the occasion. but I could not but feel that something was wanting to the simplicity of my ordinary life.
+   0.0% WER    4.8s  8455-210777-0042.wav
+   0.0% WER    2.6s  8455-210777-0068.wav
+   5.6% WER    7.9s  8463-287645-0003.wav
+        ref: of this party edward a boy of seventeen called forth much sympathy he too was claimed by hollan
+        hyp: Of this party, Edward, a boy of seventeen, called forth much sympathy. He, too, was claimed by Holland,
+   0.0% WER    2.4s  8463-294825-0014.wav
+   0.0% WER    5.9s  8463-294828-0020.wav
+   5.1% WER   19.8s  8555-284447-0015.wav
+        ref: they look something alike you know suggested the captain of the guards looking from one to the other doubtfully and they're nearly the same size if you stand the goat on his hind legs they've both got the same style of whiskers and they're both of em obstinate and dangerous so they ought to make a good patch splendid
+        hyp: They look something alike, you know, suggested the captain of the guards, looking from one to the other, doubtfully, and they're nearly the same size if you stand the boat on his hind legs they've both got the same style of whiskers, and they're both of them obstinate and dangerous, so they ought to make a good patch
+   0.0% WER    5.9s  8555-284449-0016.wav
+  10.0% WER    9.6s  8555-292519-0005.wav
+        ref: while the old gold and the marble stays forever gleaming its soft strong blaze calm in the early evening glow
+        hyp: while the old gold and the marbles days, forever gleaming its soft, strong blaze, calm in the early evening glow
+   7.7% WER    7.0s  908-157963-0005.wav
+        ref: like the doves voice like transient day like music in the air ah
+        hyp: Like the dove's voice like transient day, like music in the air. Ah
+   0.0% WER    2.1s  908-31957-0000.wav
+TOTAL 2.91% WER (59/2028 words) over 100 files, 774s audio, RTF 0.024 incl. diarization, peak RSS 326 MB

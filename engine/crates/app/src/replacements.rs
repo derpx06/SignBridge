@@ -53,6 +53,20 @@ impl ReplacementSet {
         Self { rules }
     }
 
+    /// Compiled once while `rules` stay the same (the agent asks for it on every dictation).
+    pub fn cached(rules: &[TextReplacement]) -> std::sync::Arc<ReplacementSet> {
+        static CACHE: std::sync::Mutex<Option<(Vec<TextReplacement>, std::sync::Arc<ReplacementSet>)>> = std::sync::Mutex::new(None);
+        let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        match cache.as_ref() {
+            Some((key, set)) if key.as_slice() == rules => set.clone(),
+            _ => {
+                let set = std::sync::Arc::new(ReplacementSet::new(rules));
+                *cache = Some((rules.to_vec(), set.clone()));
+                set
+            }
+        }
+    }
+
     pub fn replace(&self, text: &str) -> String {
         let mut candidates = self
             .rules
@@ -367,5 +381,13 @@ mod tests {
             replacements.replace("Hello. Thank you. The build passed."),
             "Hello. The build passed."
         );
+    }
+
+    #[test]
+    fn the_cached_set_is_reused_until_the_rules_change() {
+        let r = |a: &str, b: &str| vec![TextReplacement { matched_phrase: a.into(), output: b.into() }];
+        let (one, again) = (ReplacementSet::cached(&r("zz1", "A")), ReplacementSet::cached(&r("zz1", "A")));
+        assert!(std::sync::Arc::ptr_eq(&one, &again));
+        assert_eq!(ReplacementSet::cached(&r("zz1", "B")).replace("say zz1"), "say B");
     }
 }

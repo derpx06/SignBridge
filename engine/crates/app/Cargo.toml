@@ -33,8 +33,10 @@ webpki-roots = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
+libc = "0.2" # EVIOCGKEY: read which modifier keys are physically down
 # Wayland desktops other than GNOME: global shortcuts through the XDG portal (press + release).
 ashpd = { version = "0.13", default-features = false, features = ["global_shortcuts", "remote_desktop", "screencast", "async-io"] }
+async-io = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # X11 keystroke injection; Wayland (non-GNOME) uses the clipboard until enigo's Wayland backends stabilise.
 enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
@@ -45,6 +47,10 @@ enigo = "0.6"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging"] }
+
+# Pill window level and collection behaviour (src/ui/overlay.rs); 0.6 is already in Cargo.lock via cpal/enigo.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
 
 # Optional cloud STT (src/cloud.rs): same ureq + TLS setup as the models crate (already in Cargo.lock).
 [target.'cfg(target_os = "linux")'.dependencies.ureq]

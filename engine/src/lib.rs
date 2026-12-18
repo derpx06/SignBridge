@@ -1,3 +1,4 @@
+#![allow(clippy::needless_range_loop)] // the DSP loops index several arrays in step
 //! Voicio on-device speech engine: Silero VAD -> offline ASR -> speaker diarization (sherpa-onnx).
 //!
 //! RAM discipline: one worker thread owns every model call so inference never overlaps, audio is
@@ -7,8 +8,13 @@
 pub mod cleanup;
 pub mod gguf;
 pub mod grammar;
+pub mod instructions;
+pub mod numwords;
+pub mod spoken;
+pub mod email;
 pub mod style;
 pub mod denoise;
+pub mod gain;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod ort_arena;
 
@@ -60,6 +66,10 @@ pub struct EngineConfig {
     pub max_utterance_secs: f32,
     /// The cleanup LLM is only loaded if the process stays under this RSS afterwards.
     pub memory_budget_mb: f64,
+    /// GGUF (relative to `models_dir`) of a general cleanup model; empty = S1-mini with its own prompt.
+    pub cleanup_file: String,
+    /// Memory that model needs once loaded (0 = S1-mini's own figure).
+    pub cleanup_mb: f64,
 }
 
 impl EngineConfig {
@@ -80,6 +90,8 @@ impl EngineConfig {
             partial_factor: 1,
             max_utterance_secs: 12.0, // measured: same WER as 20 s on LibriSpeech, 30 MB less; 8 s loses accuracy
             memory_budget_mb: 1024.0,
+            cleanup_file: String::new(),
+            cleanup_mb: 0.0,
         }
         .with_cpu_mode("balanced")
     }
@@ -93,8 +105,9 @@ impl EngineConfig {
             "low" => (1, (cores / 8).clamp(2, 3), 6),
             _ => (2, (cores / 4).clamp(2, 4), 3),
         };
-        self.threads = asr as i32;
-        self.llm_threads = llm as i32;
+        // Never more worker threads than cores: spin-waiting threads on a 1-2 core box starve the user's apps.
+        self.threads = asr.min(cores).max(1) as i32;
+        self.llm_threads = llm.min(cores).max(1) as i32;
         self.partial_factor = factor;
         self
     }
@@ -168,6 +181,8 @@ struct CleanupSource {
     models_dir: PathBuf,
     threads: i32,
     budget_mb: f64,
+    file: String,
+    need_mb: f64,
 }
 
 pub struct Engine {
@@ -240,7 +255,7 @@ impl Engine {
         let dir = &config.models_dir;
         let provider = Some(config.provider.clone());
         let cleaner = if config.cleanup {
-            let cleaner = cleanup::Cleaner::load(dir, config.llm_threads)?;
+            let cleaner = cleanup::Cleaner::load_chosen(dir, &config.cleanup_file, config.llm_threads)?;
             release_memory();
             Some(cleaner)
         } else {
@@ -350,6 +365,8 @@ impl Engine {
                 models_dir: dir.clone(),
                 threads: config.llm_threads,
                 budget_mb: config.memory_budget_mb,
+                file: config.cleanup_file.clone(),
+                need_mb: if config.cleanup_mb > 0.0 { config.cleanup_mb } else { CLEANUP_RSS_MB },
             };
             std::thread::Builder::new()
                 .name("voicio-inference".into())
@@ -398,6 +415,7 @@ impl Engine {
         let vad = VoiceActivityDetector::create(&self.vad_config, 30.0)
             .ok_or("could not create the VAD")?;
         let (events, rx) = mpsc::channel();
+        *self.partial.lock().unwrap_or_else(|e| e.into_inner()) = None; // nothing of a previous dictation may surface
         if cleanup {
             let _ = self.jobs.send(Job::LoadCleanup(events.clone()));
         }
@@ -417,6 +435,7 @@ impl Engine {
                 cleanup,
                 style,
                 denoiser: denoise.then(denoise::Denoiser::new),
+                gain: gain::AutoGain::default(),
                 stopped: false,
                 partials: true,
             },
@@ -438,6 +457,32 @@ impl Engine {
     /// Frees optional models (the cleanup LLM) now; they reload on the next session that needs them.
     pub fn trim(&self) {
         let _ = self.jobs.send(Job::Trim);
+    }
+}
+
+/// Runs the clean-up model; a panic inside llama.cpp must not kill the worker thread (the dictation
+/// would then wait forever for its end), so it falls back to the rule-based text.
+fn safe_clean(model: &cleanup::Cleaner, text: &str, style: &style::CleanupStyle, cancel: &AtomicBool) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| model.clean_cancellable(text, style, cancel).text)).unwrap_or_else(|_| {
+        eprintln!("voicio-engine: the clean-up model failed; using the rule-based text");
+        cleanup::rules(text, style)
+    })
+}
+
+/// Waits for the lock like `lock()`, but gives up (None) as soon as `cancel` is set, so a cancelled
+/// dictation never sits behind a model that is still loading.
+fn lock_unless_cancelled<'a, T>(m: &'a Mutex<T>, cancel: &AtomicBool) -> Option<std::sync::MutexGuard<'a, T>> {
+    loop {
+        match m.try_lock() {
+            Ok(g) => return Some(g),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
     }
 }
 
@@ -486,15 +531,22 @@ fn worker(
         );
         let mut text = text;
         let session_key = Arc::as_ptr(&job.cancelled) as usize;
+        // Live text of the opening utterance must not show the spoken directive either.
+        if !job.is_final && job.style.is_voice_on() && active.as_ref().map(|(k, _)| *k) != Some(session_key) {
+            text = style::extract_directive(&text).1;
+            if text.is_empty() {
+                return;
+            }
+        }
         if job.is_final {
             if text.is_empty() {
                 return;
             }
             // A spoken directive ("email mode", "make it formal") opens the dictation: take it off the
             // front of the first utterance and apply it to everything that follows.
-            if active.map(|(k, _)| k) != Some(session_key) {
+            if active.as_ref().map(|(k, _)| *k) != Some(session_key) {
                 let (directive, rest) = if job.style.is_voice_on() { style::extract_directive(&text) } else { (style::Directive::default(), text.clone()) };
-                *active = Some((session_key, job.style.apply(&directive)));
+                *active = Some((session_key, job.style.clone().apply(&directive)));
                 text = rest;
                 if text.is_empty() {
                     return; // the whole utterance was an instruction
@@ -513,12 +565,12 @@ fn worker(
         });
         // Clean while the user keeps talking, so stopping only has the last utterance left to do.
         // try_lock: never make speech recognition wait for the model to finish loading.
-        let style_now = active.map_or(job.style, |(_, s)| s);
+        let style_now = active.clone().map_or(job.style.clone(), |(_, s)| s);
         if job.is_final && job.cleanup && !job.cancelled.load(Ordering::Relaxed) && !style_now.needs_whole_text() {
             if let Ok(slot) = cleaner.try_lock() {
                 if let Some(c) = &*slot {
                     if let Some(entry) = finals.get_mut(&job.id) {
-                        entry.1 = Some(c.clean_with(&text, &style_now).text);
+                        entry.1 = Some(safe_clean(c, &text, &style_now, &job.cancelled));
                     }
                 }
             }
@@ -542,14 +594,14 @@ fn worker(
                         return;
                     }
                     let rss = memory_stats().map_or(0.0, |m| m.0);
-                    if rss + CLEANUP_RSS_MB > source.budget_mb {
+                    if rss + source.need_mb > source.budget_mb {
                         let _ = events.send(Event::Error(format!(
                             "low memory: text cleanup skipped ({rss:.0} MB in use, budget {:.0} MB)",
                             source.budget_mb
                         )));
                         return;
                     }
-                    match cleanup::Cleaner::load(&source.models_dir, source.threads) {
+                    match cleanup::Cleaner::load_chosen(&source.models_dir, &source.file, source.threads) {
                         Ok(loaded) => *slot = Some(loaded),
                         Err(e) => {
                             let _ = events.send(Event::Error(format!("text cleanup unavailable: {e}")));
@@ -570,7 +622,7 @@ fn worker(
                 let style = style.apply(&directive).resolve(&rest);
                 let out = if cleanup {
                     match &*cleaner.lock().unwrap_or_else(|e| e.into_inner()) {
-                        Some(model) => model.clean_with(&rest, &style).text,
+                        Some(model) => safe_clean(model, &rest, &style, &AtomicBool::new(false)),
                         None => cleanup::rules(&rest, &style),
                     }
                 } else if style.rules_only {
@@ -625,15 +677,20 @@ fn worker(
                     }
                 }
                 drop(audio); // the only copy of the session's audio; transcript-only from here on
-                let cleaner = cleaner.lock().unwrap_or_else(|e| e.into_inner());
+                // The loader thread may hold this lock for seconds: stay cancelable while waiting.
+                let Some(cleaner) = lock_unless_cancelled(&cleaner, &cancelled) else {
+                    release_memory();
+                    continue;
+                };
                 let ruled = cleanup || style.rules_only; // rules still run when the model is skipped
                 // "Auto" structure looks at the whole dictation: an enumeration or an email is laid out as one.
                 let joined = entries.iter().map(|(raw, _)| raw.as_str()).collect::<Vec<_>>().join(" ");
-                let style = style.resolve(&joined);
-                let text = if ruled && style.needs_whole_text() {
+                // A command at the end of the dictation ("... make it a list") is found here, over the whole text.
+                let (style, joined, commanded) = style.resolve_text(&joined);
+                let text = if ruled && (commanded || style.needs_whole_text()) {
                     // Bullet lists and emails are laid out over the whole dictation, not per utterance.
                     match &*cleaner {
-                        Some(model) if cleanup => model.clean_with(&joined, &style).text,
+                        Some(model) if cleanup => safe_clean(model, &joined, &style, &cancelled),
                         _ => cleanup::rules(&joined, &style),
                     }
                 } else {
@@ -641,7 +698,7 @@ fn worker(
                         .into_iter()
                         .map(|(raw, cleaned)| match (cleaned, &*cleaner) {
                             (Some(done), _) => done,
-                            (None, Some(model)) if cleanup => model.clean_with(&raw, &style).text,
+                            (None, Some(model)) if cleanup => safe_clean(model, &raw, &style, &cancelled),
                             (None, _) if ruled => cleanup::rules(&raw, &style),
                             (None, _) => raw,
                         })
@@ -651,7 +708,9 @@ fn worker(
                 };
                 drop(cleaner);
                 release_memory();
-                let _ = events.send(Event::Done(text));
+                if !cancelled.load(Ordering::Relaxed) {
+                    let _ = events.send(Event::Done(text));
+                }
             }
         }
     }
@@ -674,6 +733,7 @@ pub struct Session<'e> {
     cleanup: bool,
     style: style::CleanupStyle,
     denoiser: Option<denoise::Denoiser>,
+    gain: gain::AutoGain,
     stopped: bool,
     partials: bool,
 }
@@ -701,6 +761,9 @@ impl Session<'_> {
             }
             None => samples,
         };
+        let mut lifted = samples.to_vec();
+        self.gain.process(&mut lifted);
+        let samples = &lifted[..];
         let room = MAX_SESSION_SAMPLES - self.audio.len();
         let accepted = &samples[..samples.len().min(room)];
         for &s in accepted {
@@ -795,7 +858,7 @@ impl Session<'_> {
             samples: to_f32(&self.audio[start..end]),
             is_final,
             cleanup: self.cleanup && is_final,
-            style: self.style,
+            style: self.style.clone(),
             events: self.events.clone(),
             cancelled: self.cancelled.clone(),
         }
@@ -818,6 +881,14 @@ impl Session<'_> {
         }
         self.vad.flush();
         self.pop_finals();
+        // The VAD found no speech although the level showed some (very quiet voice): decode it all
+        // rather than hand back an empty dictation.
+        if self.candidates.is_empty() && self.gain.speech_blocks >= 25 && !self.audio.is_empty() && self.audio.len() <= SAMPLE_RATE * 30 {
+            let id = std::mem::replace(&mut self.utterance, next_id());
+            self.candidates.push((id.clone(), 0, (self.audio.len() * 1000 / SAMPLE_RATE) as u64));
+            let job = self.decode_job(id, 0, self.audio.len(), true);
+            let _ = self.engine.jobs.send(Job::Final(job));
+        }
         *self.engine.partial.lock().unwrap_or_else(|e| e.into_inner()) = None;
         // The i16 copy is freed here; an f32 copy exists only if the diarizer needs it.
         let audio = std::mem::take(&mut self.audio);
@@ -826,7 +897,7 @@ impl Session<'_> {
             audio,
             candidates: std::mem::take(&mut self.candidates),
             cleanup: self.cleanup,
-            style: self.style,
+            style: self.style.clone(),
             events: self.events.clone(),
             cancelled: self.cancelled.clone(),
         });
@@ -836,8 +907,10 @@ impl Session<'_> {
 impl Drop for Session<'_> {
     /// A dropped session (e.g. the client disconnected) cancels its queued work and frees its audio.
     fn drop(&mut self) {
+        // Also after stop(): a Cancel while Finish is still cleaning must abort it.
+        self.cancelled.store(true, Ordering::Relaxed);
+        *self.engine.partial.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if !self.stopped {
-            self.cancelled.store(true, Ordering::Relaxed);
             release_memory();
         }
     }
@@ -964,6 +1037,25 @@ mod tests {
         config.diarize = false;
         let err = Engine::load(&config).err().expect("must refuse");
         assert!(err.contains("memory limit"), "{err}");
+    }
+
+    #[test]
+    fn cpu_modes_never_exceed_core_count() {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get()) as i32;
+        for mode in ["fast", "balanced", "low", "?"] {
+            let c = EngineConfig::new(PathBuf::new()).with_cpu_mode(mode);
+            assert!((1..=cores).contains(&c.threads) && (1..=cores).contains(&c.llm_threads), "{mode}");
+        }
+    }
+
+    #[test]
+    fn lock_wait_is_cancelable() {
+        let m = Mutex::new(0);
+        let cancel = AtomicBool::new(false);
+        assert!(lock_unless_cancelled(&m, &cancel).is_some());
+        let _held = m.lock().unwrap();
+        cancel.store(true, Ordering::Relaxed);
+        assert!(lock_unless_cancelled(&m, &cancel).is_none());
     }
 
     #[test]

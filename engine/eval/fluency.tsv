@@ -108,3 +108,19 @@ short	thank you so much	Thank you so much.
 short	okay sounds good	Okay, sounds good.
 short	see you tomorrow	See you tomorrow.
 short	not yet	Not yet.
+formatting	it costs nine ninety nine for the pro plan	It costs $9.99 for the pro plan.
+formatting	call the front desk on nine one two five five five oh one nine nine	Call the front desk on 912-555-0199.
+formatting	the order was for one thousand two hundred and five items	The order was for 1,205 items.
+trap	we need twenty five seats not fifty five	We need 25 seats, not 55.
+trap	the ticket is three hundred and twelve not three hundred and twenty	The ticket is 312, not 320.
+other-language	ich habe heute keine zeit und ich bin nicht im büro	Ich habe heute keine zeit und ich bin nicht im büro
+other-language	no tengo tiempo para eso pero gracias por la invitación	No tengo tiempo para eso pero gracias por la invitación
+other-language	nous n'avons pas le temps mais merci pour votre message	Nous n'avons pas le temps mais merci pour votre message
+correct	Please review the attached draft before Friday and send me your comments.	Please review the attached draft before Friday and send me your comments.
+grammar	yeah so we gonna ship it on friday and then see what the customers says about it	Yeah, so we're going to ship it on Friday and then see what the customers say about it.
+short	what time is the meeting tomorrow	What time is the meeting tomorrow?
+short	can you send me the report	Can you send me the report?
+grammar	me and him goes to the store yesterday and buyed some milk	He and I went to the store yesterday and bought some milk.
+disfluency	thanks for your help i really appreciate it	Thanks for your help. I really appreciate it.
+formatting	we need to fix the login bug first then the payment flow and finally update the docs	We need to fix the login bug first, then the payment flow, and finally update the docs.
+grammar	i think its ready	I think it's ready.

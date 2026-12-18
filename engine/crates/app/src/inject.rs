@@ -10,7 +10,7 @@ const PASTE_OVER: usize = 200;
 /// Time for the talk key's modifiers to be let go before Ctrl+V.
 const MODIFIER_SETTLE: Duration = Duration::from_millis(250);
 /// The user's clipboard comes back this long after the paste.
-const RESTORE_AFTER: Duration = Duration::from_millis(500);
+const RESTORE_AFTER: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub struct Injector {
@@ -35,17 +35,21 @@ impl Injector {
                 Ok(()) => return Ok(Delivered::Typed),
                 Err(e) => eprintln!("voicio: {} failed ({e})", if long { "pasting" } else { "typing" }),
             }
-            let second = if long { self.type_text(text) } else { self.paste(text) };
-            match second {
-                Ok(()) => return Ok(Delivered::Typed),
-                Err(e) => eprintln!("voicio: {} failed too ({e}); leaving the text on the clipboard", if long { "typing" } else { "pasting" }),
+            // After a failed paste nothing was typed, so typing is safe. After a failed typing some of the text may
+            // already be in the field: pasting the whole text again would repeat it, so go to the clipboard.
+            // ponytail: no typed-character count from enigo; add one if clipboard-only after a partial type annoys.
+            if long {
+                match self.type_text(text) {
+                    Ok(()) => return Ok(Delivered::Typed),
+                    Err(e) => eprintln!("voicio: typing failed too ({e}); leaving the text on the clipboard"),
+                }
             }
         }
         self.copy(text).map(|()| Delivered::Clipboard)
     }
 
     /// Pastes `text` and gives the user their clipboard back (after Hex): save what was on the
-    /// clipboard, paste, and restore it 500 ms later unless something else replaced it meanwhile.
+    /// clipboard, paste, and restore it 1.5 s later unless something else replaced it meanwhile.
     fn paste(&mut self, text: &str) -> Result<(), String> {
         use enigo::{Direction, Key};
         let saved = self.clipboard()?.get_text().ok();
@@ -53,7 +57,7 @@ impl Injector {
         // The talk key's modifiers may still be down: let go of them, so Ctrl+V is not Ctrl+Shift+V.
         // ponytail: a fixed 250 ms wait and explicit releases instead of reading the modifier state,
         // which needs a per-platform query; add one if a held modifier still leaks into the paste.
-        std::thread::sleep(MODIFIER_SETTLE);
+        crate::modifiers::settle(MODIFIER_SETTLE); // explicit releases below cover a key that stays held
         if self.enigo.is_none() {
             self.enigo = Some(Enigo::new(&Settings::default()).map_err(|e| e.to_string())?);
         }
@@ -94,7 +98,23 @@ impl Injector {
             self.enigo = Some(Enigo::new(&Settings::default()).map_err(|e| e.to_string())?);
         }
         let enigo = self.enigo.as_mut().expect("just created");
-        enigo.text(text).map_err(|e| e.to_string())
+        // Several lines: Shift+Return between them, so a chat app adds a line instead of sending.
+        if !text.trim_end_matches(['\n', '\r']).contains('\n') {
+            return enigo.text(text).map_err(|e| e.to_string());
+        }
+        use enigo::{Direction, Key};
+        for (i, line) in text.split('\n').enumerate() {
+            if i > 0 {
+                enigo.key(Key::Shift, Direction::Press).map_err(|e| e.to_string())?;
+                let result = enigo.key(Key::Return, Direction::Click);
+                let _ = enigo.key(Key::Shift, Direction::Release);
+                result.map_err(|e| e.to_string())?;
+            }
+            if !line.is_empty() {
+                enigo.text(line).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
     }
 
     pub fn copy(&mut self, text: &str) -> Result<(), String> {

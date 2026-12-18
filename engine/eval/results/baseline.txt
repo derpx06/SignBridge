@@ -1,0 +1,14 @@
+# noisy speech WER (baseline, 2026-12-04)
+condition        denoise-on denoise-off
+cafe-0db             13.79%     14.87%
+cafe-10db             2.04%      2.04%
+cafe-5db              4.32%      4.80%
+living-0db            3.72%      3.96%
+living-10db           2.52%      2.16%
+living-5db            3.12%      2.76%
+station-0db           6.83%      7.31%
+station-10db          2.16%      2.28%
+station-5db           2.76%      2.64%
+traffic-0db           3.12%      3.60%
+traffic-10db          2.64%      2.40%
+traffic-5db           2.52%      3.12%

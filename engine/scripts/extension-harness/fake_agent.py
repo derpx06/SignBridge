@@ -7,12 +7,16 @@ XML = '''<node><interface name="io.github.voicio.Engine">
 <method name="Attach2"><arg type="b" direction="out"/></method>
 <method name="ShortcutBound"><arg type="b" direction="out"/></method><method name="Detach"/>
 <method name="Status"><arg type="s" direction="out"/><arg type="d" direction="out"/><arg type="d" direction="out"/><arg type="s" direction="out"/></method>
+<method name="Recent"><arg type="u" direction="in"/><arg type="as" direction="out"/></method><method name="CopyRecent"><arg type="u" direction="in"/></method>
+<method name="MenuInfo"><arg type="b" direction="out"/><arg type="b" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/></method>
 <signal name="Preview"><arg type="s"/></signal><signal name="Done"><arg type="s"/></signal><signal name="StateChanged"><arg type="s"/></signal><signal name="Level"><arg type="d"/></signal><signal name="Error"><arg type="s"/></signal>
 </interface></node>'''
 loop = GLib.MainLoop(); conn = None
 def call(inv, m):
     if m == 'Attach2': inv.return_value(GLib.Variant('(b)', (False,)))
     elif m == 'ShortcutBound': inv.return_value(GLib.Variant('(b)', (True,)))
+    elif m == 'Recent': inv.return_value(GLib.Variant('(as)', (['Please send the report to Priya before noon.', 'Remember to buy milk, eggs and a very long list of things we need', 'Hi Dana, the draft looks good.'],)))
+    elif m == 'MenuInfo': inv.return_value(GLib.Variant('(bbsss)', (True, False, 'Version 0.10.0 available', 'https://github.com/derpx06/voicio/releases', '0.9.0')))
     elif m == 'Status': inv.return_value(GLib.Variant('(sdds)', ('idle', 0.0, 0.0, 'x')))
     else: inv.return_value(None)
 def emit(name, args=None, sig=''):
@@ -35,9 +39,16 @@ def script():
     at(7.5, lambda: shot('3_working'))
     at(8, lambda: (emit('Done', ('Please send the report to Priya before noon.',), 's'), emit('StateChanged', ('idle',), 's')))
     at(8.4, lambda: shot('4_done'))
-    at(10, lambda: emit('Error', ('The microphone delivered no audio. Check the input device.',), 's'))
-    at(10.8, lambda: shot('5_error'))
-    at(12, loop.quit)
+    long = 'so the plan for tomorrow is that we ship the new release on Friday after the review and then write the announcement and send it to the whole team before lunch and the day after we plan a retrospective'
+    at(10.2, lambda: (emit('StateChanged', ('listening',), 's'), ids.__setitem__('a', levels(0.9))))
+    at(10.6, lambda: emit('Preview', (long,), 's'))
+    at(13, lambda: shot('4b_wrapped'))
+    at(13.3, lambda: (GLib.source_remove(ids['a']), emit('StateChanged', ('idle',), 's')))
+    at(14, lambda: emit('Error', ('The microphone delivered no audio. Check the input device and try again; if it still fails, open Voicio settings and pick another microphone from the list.',), 's'))
+    at(15, lambda: shot('5_error'))
+    at(15.4, lambda: open('/tmp/vh-menu', 'w').write('1'))
+    at(16.2, lambda: shot('6_indicator_menu'))
+    at(17.5, loop.quit)
 def acquired(c, name):
     global conn; conn = c
     c.register_object('/io/github/voicio/Engine', Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], lambda c, s, p, i, m, pa, inv: call(inv, m), None, None)

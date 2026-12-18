@@ -1,3 +1,4 @@
+#![allow(clippy::large_enum_variant, clippy::too_many_arguments, clippy::needless_range_loop)] // message enums are moved once; the few wide constructors mirror a wire format
 //! `voicio`: the always-running desktop agent (tiny; models live in a separate worker process).
 //!
 //!   voicio                         run the agent (one per user)
@@ -29,6 +30,7 @@ mod history;
 mod health;
 mod hotkey;
 mod inject;
+mod modifiers;
 mod instance;
 #[cfg(target_os = "linux")]
 mod media;
@@ -41,6 +43,8 @@ mod platform;
 mod policy;
 mod replacements;
 mod trigger;
+mod tray_menu;
+mod update;
 #[cfg(target_os = "linux")]
 mod typing;
 mod ui;
@@ -59,7 +63,7 @@ fn main() {
         Some("ui-snapshot") => {
             let page = args.get(1).and_then(|p| p.parse().ok()).unwrap_or(0);
             let out = args.get(2).cloned().unwrap_or_else(|| "voicio-ui.ppm".into());
-            if let Err(e) = ui::snapshot(page, out.into(), false) {
+            if let Err(e) = ui::snapshot(page, out.into(), std::env::var_os("VOICIO_SNAP_DARK").is_some()) {
                 fail(&e);
             }
         }
@@ -118,6 +122,10 @@ fn run(args: &[String]) {
     let (tx, rx) = mpsc::channel();
     if let Err(e) = instance::serve(tx.clone()) {
         fail(&format!("cannot open the control socket: {e}"));
+    }
+    update::load_cached(); // the last answer, no network
+    if config.check_updates {
+        update::start_auto(); // opt-in only
     }
     let desktop = desktop::Desktop::detect();
     let shortcut = config.shortcut.clone();

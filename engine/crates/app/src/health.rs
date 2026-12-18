@@ -11,7 +11,8 @@ pub struct Facts {
     pub models_ready: bool,
     pub extension_attached: bool,
     pub portal_typing_allowed: bool,
-    pub xwayland: bool,
+    /// Where the pill is drawn right now.
+    pub pill: crate::desktop::PillBackend,
     /// The desktop's shortcut service accepted the shortcut (or a loaded extension owns it).
     pub shortcut_ready: bool,
     /// The desktop's shortcut service said no (or never answered) the last time Voicio asked.
@@ -54,6 +55,20 @@ fn issue(problem: &str, fix: &str) -> Issue {
 fn with(mut i: Issue, action: Action) -> Issue {
     i.action = Some(action);
     i
+}
+
+/// The pill is compulsory: when it can only be a notification (or nothing), say how to get it back.
+pub fn pill_issue(desktop: Desktop, pill: crate::desktop::PillBackend) -> Option<Issue> {
+    use crate::desktop::PillBackend::*;
+    let fix = match (desktop, pill) {
+        (Desktop::Gnome, Notification | None) => "Dictation still works. Enable the Voicio GNOME extension (`gnome-extensions enable voicio@derpx06.github.io`, then log out and in) or make sure XWayland is running.",
+        (_, Notification | None) => "Dictation still works. Run Voicio in a session with XWayland or X11 (a DISPLAY) to see the pill.",
+        _ => return Option::None,
+    };
+    Some(issue(
+        if pill == Notification { "The pill cannot be drawn here; Voicio shows a notification instead." } else { "There is no pill and no notification on this session." },
+        fix,
+    ))
 }
 
 /// Problems in order of importance (the first one blocks dictation outright).
@@ -104,8 +119,8 @@ pub fn check(f: &Facts) -> Vec<Issue> {
         )),
         _ => {}
     }
-    if matches!(f.desktop, Desktop::Gnome | Desktop::Wayland) && !f.xwayland && !f.extension_attached {
-        out.push(issue("There is no on-screen pill on this session.", "Dictation still works. Enable the GNOME extension or XWayland to see the pill."));
+    if let Some(i) = pill_issue(f.desktop, f.pill) {
+        out.push(i);
     }
     out
 }
@@ -115,7 +130,12 @@ mod tests {
     use super::*;
 
     fn ok(desktop: Desktop) -> Facts {
-        Facts { desktop, has_mic: true, models_ready: true, extension_attached: false, portal_typing_allowed: true, xwayland: true, shortcut_ready: true, shortcut_denied: false, fallback: None }
+        Facts { desktop, has_mic: true, models_ready: true, extension_attached: false, portal_typing_allowed: true, pill: default_pill(desktop), shortcut_ready: true, shortcut_denied: false, fallback: None }
+    }
+
+    fn default_pill(d: Desktop) -> crate::desktop::PillBackend {
+        use crate::desktop::PillBackend as B;
+        match d { Desktop::Gnome => B::GnomeExtension, Desktop::Wayland => B::XWayland, Desktop::X11 => B::X11, Desktop::Windows => B::Win, Desktop::MacOs => B::Mac }
     }
 
     #[test]
@@ -165,8 +185,11 @@ mod tests {
 
     #[test]
     fn no_pill_is_reported_but_never_as_blocking() {
-        let issues = check(&Facts { xwayland: false, ..ok(Desktop::Wayland) });
+        use crate::desktop::PillBackend as B;
+        let issues = check(&Facts { pill: B::Notification, ..ok(Desktop::Wayland) });
         assert_eq!(issues.len(), 1);
-        assert!(issues[0].fix.starts_with("Dictation still works"));
+        assert!(issues[0].fix.starts_with("Dictation still works") && issues[0].problem.contains("notification"));
+        let gnome = check(&Facts { pill: B::None, ..ok(Desktop::Gnome) });
+        assert!(gnome[0].fix.contains("gnome-extensions enable"));
     }
 }

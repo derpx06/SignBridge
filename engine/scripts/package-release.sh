@@ -16,12 +16,21 @@ for doc in LICENSE PRIVACY.md; do
 done
 
 VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/engine/crates/app/Cargo.toml" | head -1)
+# One version everywhere: workspace, app crate, GNOME extension, AppStream release.
+EXT_DIR=$ROOT/gnome-extension/voicio@derpx06.github.io
+V_WS=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/engine/Cargo.toml" | head -1)
+V_EXT=$(sed -n 's/.*"version-name" *: *"\([^"]*\)".*/\1/p' "$EXT_DIR/metadata.json")
+V_META=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' "$ROOT/engine/crates/app/io.github.voicio.Voicio.metainfo.xml" | head -1)
+if [ -z "$VERSION" ] || [ "$VERSION" != "$V_WS" ] || [ "$VERSION" != "$V_EXT" ] || [ "$VERSION" != "$V_META" ]; then
+  echo "version mismatch: app crate=$VERSION workspace=$V_WS gnome-extension=$V_EXT metainfo=$V_META"; exit 1
+fi
 NAME=voicio-$VERSION-linux-$(uname -m)
 OUT=$ROOT/dist/$NAME
 
 (cd "$ROOT/engine" && cargo build --release --locked --workspace)
 
-rm -rf "$OUT" "$OUT.tar.gz" "$OUT.tar.gz.sha256"
+mkdir -p "$ROOT/dist"
+rm -rf "$OUT" "$OUT.tar.gz" "$OUT.tar.gz.sha256" "$ROOT"/dist/voicio-0.1.0*
 mkdir -p "$OUT/bin" "$OUT/share"
 for bin in voicio voicio-engine; do
   install -m755 "$ROOT/engine/target/release/$bin" "$OUT/bin/$bin"
@@ -29,6 +38,24 @@ for bin in voicio voicio-engine; do
 done
 cp "$ROOT/engine/crates/app/io.github.voicio.Voicio.desktop" "$OUT/share/"
 cp "$ROOT/engine/crates/app/ui/voicio.svg" "$OUT/share/"
+cp "$ROOT/engine/crates/app/io.github.voicio.Voicio.metainfo.xml" "$OUT/share/"
+# Raster icons for launchers that ignore SVG.
+if command -v rsvg-convert >/dev/null; then
+  for n in 48 128 256 512; do
+    mkdir -p "$OUT/share/icons/hicolor/${n}x${n}/apps"
+    rsvg-convert -w $n -h $n "$ROOT/engine/crates/app/ui/voicio.svg" -o "$OUT/share/icons/hicolor/${n}x${n}/apps/io.github.voicio.Voicio.png"
+  done
+elif command -v magick >/dev/null; then
+  for n in 48 128 256 512; do
+    mkdir -p "$OUT/share/icons/hicolor/${n}x${n}/apps"
+    magick -background none -density 384 "$ROOT/engine/crates/app/ui/voicio.svg" -resize ${n}x${n} "$OUT/share/icons/hicolor/${n}x${n}/apps/io.github.voicio.Voicio.png"
+  done
+else
+  echo "note: no rsvg-convert or magick, shipping the SVG icon only"
+fi
+# Compile the extension's settings schema so the archive works without glib-compile-schemas.
+if command -v glib-compile-schemas >/dev/null; then glib-compile-schemas "$EXT_DIR/schemas"; fi
+[ -f "$EXT_DIR/schemas/gschemas.compiled" ] || { echo "missing gschemas.compiled"; exit 1; }
 # A syntax error here silently disables the shortcut and typing at the next login, so refuse to ship one.
 if command -v node >/dev/null; then
   cp "$ROOT/gnome-extension/voicio@derpx06.github.io/extension.js" "$OUT/extension-check.mjs"

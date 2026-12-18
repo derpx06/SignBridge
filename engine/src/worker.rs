@@ -59,7 +59,7 @@ pub fn run(mut config: EngineConfig) -> ! {
     let mut last_stats = Instant::now();
     loop {
         match rx.recv_timeout(Duration::from_millis(20)) {
-            Ok(Frame::Control(ToWorker::Start { cleanup, sample_rate, session: id, denoise, style, partials })) => {
+            Ok(Frame::Control(ToWorker::Start { cleanup, sample_rate, session: id, denoise, style, partials, instructions })) => {
                 session_id = id;
                 session = None; // a new Start supersedes any unfinished dictation
                 resampler = None;
@@ -71,7 +71,7 @@ pub fn run(mut config: EngineConfig) -> ! {
                         continue;
                     }
                 }
-                match engine.session_styled(cleanup, denoise, voicio_engine::style::CleanupStyle::decode(&style)) {
+                match engine.session_styled(cleanup, denoise, voicio_engine::style::CleanupStyle::decode(&style).with_instructions(&instructions)) {
                     Ok(mut s) => {
                         s.0.set_partials(partials);
                         session = Some(s)
@@ -100,11 +100,11 @@ pub fn run(mut config: EngineConfig) -> ! {
             }
             Ok(Frame::Control(ToWorker::Cancel)) => session = None,
             Ok(Frame::Control(ToWorker::Trim)) => engine.trim(),
-            Ok(Frame::Control(ToWorker::Clean { text, session: id, cleanup, style })) => {
+            Ok(Frame::Control(ToWorker::Clean { text, session: id, cleanup, style, instructions })) => {
                 // ponytail: blocks this loop for the cleanup (about a second); no audio flows meanwhile
                 // because the dictation has already stopped.
                 session = None;
-                let text = engine.clean_text(text, cleanup, voicio_engine::style::CleanupStyle::decode(&style));
+                let text = engine.clean_text(text, cleanup, voicio_engine::style::CleanupStyle::decode(&style).with_instructions(&instructions));
                 send(&mut out, &FromWorker::Done { text, session: id });
             }
             Ok(Frame::Control(ToWorker::Shutdown)) | Err(RecvTimeoutError::Disconnected) => {
@@ -120,7 +120,7 @@ pub fn run(mut config: EngineConfig) -> ! {
             while let Ok(event) = events.try_recv() {
                 let message = match event {
                     Event::Segment { id, text, start_ms, end_ms, is_final } => {
-                        FromWorker::Segment { id, text, start_ms, end_ms, is_final }
+                        FromWorker::Segment { id, text, start_ms, end_ms, is_final, session: session_id }
                     }
                     Event::Done(text) => {
                         finished = true;

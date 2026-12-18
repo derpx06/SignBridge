@@ -4,6 +4,10 @@ p, out = sys.argv[1], sys.argv[2]
 s = open(p).read()
 hook = '''
         this._dbg = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+            if (Gio.File.new_for_path('/tmp/vh-menu').query_exists(null)) { // opens the panel indicator's menu
+                Gio.File.new_for_path('/tmp/vh-menu').delete(null);
+                this._indicator?.menu.open(false);
+            }
             const f = Gio.File.new_for_path('/tmp/vh-shot');
             if (f.query_exists(null)) {
                 const [, c] = f.load_contents(null);

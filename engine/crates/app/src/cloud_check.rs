@@ -11,6 +11,8 @@
 //!       no keys needed: sends the bench clip with an invalid key to every provider's real endpoint (batch, and
 //!       the live WebSocket where there is one) and checks the provider rejected the KEY (401/403 or its auth
 //!       error), not the URL (404/405), the host (DNS/TLS) or the request shape (400/415/422).
+//!   voicio cloud-check --provider custom [--region http://host:port/v1]
+//!       the user's own OpenAI-compatible server: the address is --region or config cloud_custom_url (key optional).
 //!   voicio cloud-key set ID
 //!       reads the key from stdin (not echoed on a terminal) into the 0600 key file.
 
@@ -143,7 +145,10 @@ pub fn run(args: &[String]) {
     println!("clip {:.1} s; reference: {}", pcm.len() as f32 / 16_000.0, if reference.is_empty() { "(none: pass = any text)" } else { reference });
     let (mut called, mut failed) = (0, 0);
     let live = args.iter().any(|a| a == "--live");
-    for p in cloud::providers().iter().filter(|p| only.as_deref().is_none_or(|id| id == p.id) && (!live || p.live_supported())) {
+    let region_flag = flag(args, "--region");
+    for p in cloud::providers().iter().chain(cloud::provider(cloud::CUSTOM)).filter(|p| only.as_deref().is_none_or(|id| id == p.id) && (!live || p.live_supported())) {
+        // the custom server's address is its "region" (--region, else the saved cloud_custom_url)
+        let region = if p.id == cloud::CUSTOM { region_flag.clone().unwrap_or_else(|| config.cloud_custom_url.clone()) } else { region.clone() };
         let Some(key) = cloud::load_key(&p.id) else {
             println!("{:<12} not called (no key stored: voicio cloud-key set {})", p.id, p.id);
             failed += usize::from(only.is_some());
@@ -167,7 +172,7 @@ pub fn run(args: &[String]) {
             let audio_end = feeder.join().unwrap_or_else(|_| Instant::now());
             (model, result, audio_end.elapsed().as_millis(), format!("  {updates} live updates"))
         } else {
-            let model = if config.cloud_provider == p.id && p.models.contains(&config.cloud_model) { config.cloud_model.as_str() } else { p.default_model.as_str() };
+            let model = if p.id == cloud::CUSTOM { Some(config.cloud_model_for(&p.id)).filter(|m| !m.is_empty()).unwrap_or(p.default_model.as_str()) } else if config.cloud_provider == p.id && p.models.contains(&config.cloud_model) { config.cloud_model.as_str() } else { p.default_model.as_str() };
             let started = Instant::now();
             let result = cloud::transcribe(&p.id, &key, model, &region, &pcm, Some("en"), &AtomicBool::new(false));
             (model, result, started.elapsed().as_millis(), String::new())
@@ -222,7 +227,8 @@ pub fn key(args: &[String]) {
         crate::fail("no key read from stdin");
     }
     cloud::save_key(id, key).unwrap_or_else(|e| crate::fail(&format!("could not store the key: {e}")));
-    println!("Stored the {id} key (0600 file). Check it with: voicio cloud-check --provider {id}");
+    println!("Stored the {id} key (0600 file). It stays unused until you agree in Settings > Cloud that recordings go to {id}.");
+    println!("Check it with: voicio cloud-check --provider {id}");
 }
 
 #[cfg(test)]

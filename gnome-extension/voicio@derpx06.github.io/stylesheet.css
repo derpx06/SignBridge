@@ -1,13 +1,15 @@
-/* Floating dictation capsule (Capsule.dc.html): ink, 40 px tall, the Voicio honeycomb v2. */
+/* Floating dictation capsule (Capsule.dc.html): ink, 40 px tall, the Voicio honeycomb v2.
+   These colours are the Ember theme and the fallback for an agent that predates pill themes; with themes
+   extension.js `setTheme` sets the capsule, rim, shadow and text colours inline (they win over this file). */
 .voicio-pill {
   spacing: 10px;
   padding: 0 16px 0 10px;
-  height: 40px;
   min-width: 58px;
-  max-width: 360px;
-  border-radius: 20px;
-  background-color: #16130f;
-  box-shadow: 0 6px 22px rgba(22, 19, 15, 0.14);
+  /* transparent: the capsule's body, border light and shadow are drawn with Cairo by the actor under it
+     (extension.js `_drawBack`), so they are whole pixels and never clipped. Its height is set in code. */
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 /* the honeycomb itself is drawn with Cairo (extension.js): 37 hexagons in a 32 px box */
@@ -21,7 +23,6 @@
   color: #efe7d7;
   font-size: 14px;
   font-weight: 500;
-  max-width: 270px;
 }
 .voicio-pill:finishing .voicio-text,
 .voicio-pill:warn .voicio-text { color: #ffc24b; font-weight: 600; }
@@ -35,6 +36,4 @@
   font-weight: 600;
 }
 
-/* messages are longer than live words: give them room */
-.voicio-pill:error { max-width: 480px; }
-.voicio-pill:error .voicio-text { max-width: 330px; }
+

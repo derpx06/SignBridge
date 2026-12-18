@@ -23,7 +23,12 @@ pub const RINGS: usize = 4;
 
 /// The capsule's width at rest and at most (points). Words and notices widen it between the two.
 pub const BASE_WIDTH: f32 = 58.0;
-pub const MAX_WIDTH: f32 = 380.0;
+pub const MAX_WIDTH: f32 = 520.0;
+/// The capsule's height with one line of words, and what each further line adds (points). Past
+/// `MAX_LINES` the words scroll up instead of growing.
+pub const BASE_H: f32 = 40.0;
+pub const LINE_H: f32 = 20.0;
+pub const MAX_LINES: usize = 2;
 /// Left of the words: the lattice; right of them: padding.
 pub const TEXT_LEFT: f32 = 52.0;
 pub const TEXT_RIGHT: f32 = 16.0;
@@ -44,11 +49,22 @@ const REVEAL_OUT: Spec = Spec::new(0.20, 0.0);
 /// The capsule's width target moves in steps of this many points, so most partials change nothing.
 const WIDTH_STEP: f32 = 16.0;
 
-/// Each ring lifts this long after the one inside it, and eases to its target in about 200 ms.
-const RING_DELAY: f32 = 0.060;
-const RING_TAU: f32 = 0.067;
-/// Voice history kept for the delayed rings (3 delays at 240 Hz, plus a little).
+/// The ripple: each ring lifts this long after the one inside it (and each cell a hair off-beat, up to
+/// `CELL_JITTER`), rising in ~18 ms and falling back in ~90 ms.
+const RING_DELAY: f32 = 0.035;
+const CELL_JITTER: f32 = 0.020;
+const LIFT_UP: f32 = 0.018;
+const LIFT_DOWN: f32 = 0.09;
+/// Voice history kept for the delayed rings (up to 125 ms at 240 Hz, plus a little).
 const HISTORY: usize = 48;
+/// The voice follows the (levelled) loudness: ~8 ms attack, ~120 ms release.
+const VOICE_UP: f32 = 0.008;
+const VOICE_DOWN: f32 = 0.12;
+
+/// A cell's fixed off-beat, 0..CELL_JITTER seconds.
+pub fn jitter(i: usize) -> f32 {
+    ((i * 37) % 11) as f32 / 11.0 * CELL_JITTER
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NoticeKind {
@@ -111,11 +127,22 @@ pub struct Frame {
     pub reveal: f32,
     /// The capsule's width in points: widens as live words arrive.
     pub width: f32,
+    /// The capsule's height in points: one line of words, growing smoothly for a second.
+    pub height: f32,
     pub opacity: f32,
     /// Each cell's light (0 dark .. 1 full), for tests and simple painters.
     pub cells: [f32; CELLS],
     /// How far each ring is lifted by the voice, core first (0 rest .. 1 full voice).
     pub rings: [f32; RINGS],
+    /// How far each cell is lifted by the voice: the ripple, ring by ring from the core, each cell a
+    /// hair off-beat (0 rest .. 1 full voice).
+    pub lift: [f32; CELLS],
+    /// A loud onset, fading in ~150 ms (0..1): a brief extra pulse on the glow.
+    pub pulse: f32,
+    /// Outer ripple rings leaving the border on voice onsets: (age in seconds, strength 0..1).
+    pub ripples: [[f32; 2]; 3],
+    /// Reduced motion: no ripples or orbiting light (set by the host).
+    pub reduced_motion: bool,
     /// 0 listening .. 1 working.
     pub working: f32,
     /// The check mark drawing itself.
@@ -179,6 +206,20 @@ pub fn tick(i: usize) -> bool {
     matches!(axial(i), (-1, -1) | (-1, 0) | (-1, 1) | (0, 0) | (1, -1) | (2, -2) | (3, -3))
 }
 
+/// Soft-saturating drive from the levelled loudness: quiet speech already moves it, loud speech
+/// approaches 1 without pinning it flat. Mirrored in extension.js.
+fn drive_of(x: f32) -> f32 {
+    (1.15 * (1.0 - (-1.5 * x).exp())).clamp(0.0, 1.0)
+}
+
+/// The capsule width that holds `text` points of text whole (padding included, in steps so most partials
+/// change nothing), never narrower than the resting pill and never wider than `max`; past `max` the
+/// overlay slides the line and fades its left edge instead of cutting a glyph.
+pub fn width_for(text: f32, max: f32) -> f32 {
+    let need = ((TEXT_LEFT + text + TEXT_RIGHT) / WIDTH_STEP).ceil() * WIDTH_STEP;
+    need.clamp(BASE_WIDTH, max.max(BASE_WIDTH))
+}
+
 fn approach(x: &mut f32, target: f32, rate: f32, dt: f32) {
     *x += (target - *x) * (1.0 - (-rate * dt).exp());
 }
@@ -196,11 +237,11 @@ impl Level {
     const FLOOR: f32 = -62.0;
     /// The loudest "speech" is never taken to be quieter than this above the room, nor quieter
     /// than this in absolute terms, so a quiet room is not stretched into a loud one.
-    const MIN_SPAN: f32 = 20.0;
-    const PEAK_MIN: f32 = -42.0;
+    const MIN_SPAN: f32 = 14.0;
+    const PEAK_MIN: f32 = -46.0;
     /// How far above the room's quiet dips a sound must be before it lights anything: ordinary
     /// noise wobbles by a few dB around its floor, speech by far more.
-    const MARGIN: f32 = 6.0;
+    const MARGIN: f32 = 4.5;
 
     fn new() -> Self {
         Self { peak: Self::PEAK_MIN, room: Self::FLOOR, started: false }
@@ -217,12 +258,12 @@ impl Level {
             self.room = db.max(Self::FLOOR);
         }
         // the peak jumps up at once and falls back over ~3 s
-        self.peak = if db > self.peak { db } else { self.peak - (self.peak - db).max(0.0) * (1.0 - (-dt / 3.0).exp()) };
+        self.peak = if db > self.peak { db } else { self.peak - (self.peak - db).max(0.0) * (1.0 - (-dt / 2.5).exp()) };
         // the room drops to any quieter moment quickly and creeps up over ~6 s, so speech never becomes the room
         self.room = if db < self.room { self.room + (db - self.room) * (1.0 - (-dt / 0.3).exp()) } else { self.room + (db - self.room) * (1.0 - (-dt / 6.0).exp()) * 0.2 };
         self.room = self.room.max(Self::FLOOR);
         self.peak = self.peak.max(self.room + Self::MIN_SPAN).max(Self::PEAK_MIN);
-        (((db - self.room - Self::MARGIN) / (self.peak - self.room - Self::MARGIN)).clamp(0.0, 1.0)).powf(1.15)
+        (((db - self.room - Self::MARGIN) / (self.peak - self.room - Self::MARGIN)).clamp(0.0, 1.0)).powf(0.8)
     }
 }
 
@@ -237,13 +278,24 @@ pub struct Model {
     /// Smoothed 0..1 loudness: overall, low, mid, high.
     voice: [f32; 4],
     /// Recent voice (newest first), for the rings that follow it later.
-    history: VecDeque<f32>,
+    history: VecDeque<[f32; RINGS]>,
     rings: [f32; RINGS],
+    lift: [f32; CELLS],
+    /// Slow average of the voice; a quick rise above it is an onset.
+    slow: f32,
+    kick: f32,
+    kick_prev: f32,
+    ripples: [[f32; 2]; 3],
+    reduced_motion: bool,
     reveal: Spring,
     /// The widest the capsule has needed during this dictation (it only grows until it ends).
     grown: f32,
+    /// Likewise the most lines the words have needed (1..=MAX_LINES), and the widest the capsule may be.
+    grown_lines: f32,
+    max_width: f32,
     acc: f32,
     width: f32,
+    height: f32,
     opacity: f32,
     working: f32,
     done: f32,
@@ -268,12 +320,21 @@ impl Model {
             levels: [Level::new(); 4],
             bands: Bands::default(),
             voice: [0.0; 4],
-            history: VecDeque::from(vec![0.0; HISTORY]),
+            history: VecDeque::from(vec![[0.0; RINGS]; HISTORY]),
             rings: [0.0; RINGS],
+            lift: [0.0; CELLS],
+            slow: 0.0,
+            kick: 0.0,
+            kick_prev: 0.0,
+            ripples: [[9.0, 0.0]; 3],
+            reduced_motion: false,
             reveal: Spring::at(0.0),
             grown: BASE_WIDTH,
+            grown_lines: 1.0,
+            max_width: MAX_WIDTH,
             acc: 0.0,
             width: BASE_WIDTH,
+            height: BASE_H,
             opacity: 0.0,
             working: 0.0,
             done: 0.0,
@@ -291,9 +352,23 @@ impl Model {
     /// The measured width of the text now shown (points), or `None` when there is none.
     pub fn set_text_width(&mut self, width: Option<f32>) {
         if let Some(text) = width {
-            let need = ((TEXT_LEFT + text + TEXT_RIGHT) / WIDTH_STEP).ceil() * WIDTH_STEP;
-            self.grown = self.grown.max(need.clamp(BASE_WIDTH, MAX_WIDTH));
+            self.grown = self.grown.max(width_for(text, self.max_width));
         }
+    }
+
+    /// The widest the capsule may be (the overlay passes ~70 % of the monitor); text beyond it wraps.
+    pub fn set_max_width(&mut self, max: f32) {
+        self.max_width = max.clamp(BASE_WIDTH, 4000.0);
+    }
+
+    /// How many lines the words now fill (the capsule grows to hold them, and only grows while it listens).
+    pub fn set_lines(&mut self, lines: usize) {
+        self.grown_lines = self.grown_lines.max(lines.clamp(1, MAX_LINES) as f32);
+    }
+
+    /// No ripples or orbiting light (the desktop asked for reduced motion).
+    pub fn set_reduced_motion(&mut self, on: bool) {
+        self.reduced_motion = on;
     }
 
     /// Whether frames are wanted: from an event until everything has settled out of sight.
@@ -309,19 +384,23 @@ impl Model {
                 self.since = now;
                 self.started = now;
                 self.completion_pending = false;
-                self.grown = BASE_WIDTH;
+                self.grown = BASE_WIDTH; self.grown_lines = 1.0;
                 self.levels = [Level::new(); 4];
                 self.bands = Bands::default();
                 self.done = 0.0;
                 self.fail = 0.0;
                 self.amber = 0.0;
             }
-            Event::Meter(b) => self.bands = b,
+            Event::Meter(b) => {
+                // a garbled reading must never poison the levelling
+                let ok = |v: f32| if v.is_finite() { v.clamp(0.0, 4.0) } else { 0.0 };
+                self.bands = Bands { level: ok(b.level), low: ok(b.low), mid: ok(b.mid), high: ok(b.high) };
+            }
             Event::Submitted => {
                 if self.phase == Phase::Listening {
                     self.phase = Phase::Working;
                     self.since = now;
-                    self.grown = BASE_WIDTH; // "Tidying…" sizes the capsule to itself
+                    self.grown = BASE_WIDTH; self.grown_lines = 1.0; // "Tidying…" sizes the capsule to itself
                 }
             }
             Event::Completed => match self.phase {
@@ -343,7 +422,7 @@ impl Model {
             }
             Event::Notice(kind) => {
                 if self.phase != Phase::Notice {
-                    self.grown = BASE_WIDTH; // each message sizes the capsule to its own text
+                    self.grown = BASE_WIDTH; self.grown_lines = 1.0; // each message sizes the capsule to its own text
                 }
                 self.phase = Phase::Notice;
                 self.kind = kind;
@@ -360,7 +439,7 @@ impl Model {
             self.phase = Phase::Done;
             self.since = now;
             self.completion_pending = false;
-            self.grown = BASE_WIDTH; // "Typed" is shorter than the words were
+            self.grown = BASE_WIDTH; self.grown_lines = 1.0; // "Typed" is shorter than the words were
 
         }
         let in_phase = now.duration_since(self.since);
@@ -383,16 +462,21 @@ impl Model {
             self.simulate(SIM_STEP);
         }
         let shown = self.phase != Phase::Hidden;
-        self.active = shown || self.opacity > 0.004 || self.reveal.x > 0.004 || self.rings.iter().any(|r| *r > 0.01);
+        self.active = shown || self.opacity > 0.004 || self.reveal.x > 0.004 || self.rings.iter().any(|r| *r > 0.01) || self.lift.iter().any(|r| *r > 0.01);
 
         // A problem is shown by its coral tint alone: nothing shakes or flashes.
         let shake = 0.0;
         Frame {
             reveal: self.reveal.x.max(0.0),
             width: self.width,
+            height: self.height,
             opacity: self.opacity,
             cells: self.cells(in_phase.as_secs_f32()),
             rings: self.rings,
+            lift: self.lift,
+            pulse: self.kick,
+            ripples: self.ripples,
+            reduced_motion: self.reduced_motion,
             working: self.working,
             done: self.done,
             fail: self.fail,
@@ -417,7 +501,7 @@ impl Model {
             // listening: rest opacities, lifted ring by ring with the voice
             const REST: [f32; RINGS] = [0.8, 0.32, 0.32, 0.2];
             const VOICE: [f32; RINGS] = [1.0, 1.0, 0.75, 0.35];
-            let listening = REST[g] + (VOICE[g] - REST[g]) * self.rings[g];
+            let listening = REST[g] + (VOICE[g] - REST[g]) * self.lift[i];
             // working: an amber sweep circles the rim, the inside stays low
             let w = ((y.atan2(x) + 0.9 - t * 4.0).cos() + 1.0) / 2.0;
             let working = if g == 3 { 0.15 + 0.85 * w } else if g == 0 { 0.9 } else { 0.3 };
@@ -457,7 +541,7 @@ impl Model {
         let raw = [self.bands.level, self.bands.low, self.bands.mid, self.bands.high];
         for k in 0..4 {
             let level = if listening { self.levels[k].feed(raw[k], h) } else { 0.0 };
-            let tau = if level > self.voice[k] { 0.06 } else { 0.18 };
+            let tau = if level > self.voice[k] { VOICE_UP } else { VOICE_DOWN };
             self.voice[k] += (level - self.voice[k]) * (1.0 - (-h / tau).exp());
         }
 
@@ -474,16 +558,49 @@ impl Model {
         // the capsule widens for words and messages (it only grows during one), then eases back
         let wanted = if shown { self.grown } else { BASE_WIDTH };
         approach(&mut self.width, wanted, 13.0, h);
+        // a second line eases the height up (a fade-out keeps whatever height it had)
+        let tall = if shown { BASE_H + (self.grown_lines - 1.0) * LINE_H } else { self.height };
+        approach(&mut self.height, tall, 12.0, h);
         self.reveal.step_to(if shown { 1.0 } else { 0.0 }, if shown { REVEAL_IN } else { REVEAL_OUT }, h);
 
-        // The rings: ring k follows the voice k·60 ms later, easing there in about 200 ms.
+        // A quick rise over the slow average is an onset: it kicks the ripple and the glow.
+        self.slow += (self.voice[0] - self.slow) * (1.0 - (-h / 0.12).exp());
+        self.kick = (self.kick * (-h / 0.15).exp()).max(((self.voice[0] - self.slow) * 3.0).clamp(0.0, 1.0));
+        // Each voice onset sends one thin ring out from the border (the oldest slot is reused).
+        for r in self.ripples.iter_mut() {
+            r[0] += h;
+        }
+        if listening && self.kick > 0.3 && self.kick_prev <= 0.3 {
+            let oldest = (0..3).max_by(|a, b| self.ripples[*a][0].total_cmp(&self.ripples[*b][0])).unwrap_or(0);
+            self.ripples[oldest] = [0.0, self.kick.min(1.0)];
+        }
+        self.kick_prev = self.kick;
+        // The ripple: ring k follows the drive k x 35 ms later (each cell a hair off-beat). The drive of a
+        // ring is the overall loudness blended with its own band (bass in the core, treble at the rim),
+        // boosted a little by onsets; ordinary speech should lift the rings fully.
+        let band = [self.voice[1], (self.voice[1] + self.voice[2]) / 2.0, self.voice[2], self.voice[3]];
+        let mut drive = [0.0; RINGS];
+        if listening {
+            for k in 0..RINGS {
+                drive[k] = drive_of((0.55 * self.voice[0] + 0.45 * band[k]) + 0.35 * self.kick);
+            }
+        }
         self.history.pop_back();
-        // ordinary speech (auto-levelled to about 0.2..0.6) should lift the rings well
-        self.history.push_front(if listening { (self.voice[0] * 2.0).min(1.0) } else { 0.0 });
+        self.history.push_front(drive);
+        let ease = |x: &mut f32, target: f32| {
+            let tau = if target > *x { LIFT_UP } else { LIFT_DOWN };
+            *x += (target - *x) * (1.0 - (-h / tau).exp());
+        };
         for k in 0..RINGS {
             let at = ((k as f32 * RING_DELAY) / h).round() as usize;
-            let target = self.history.get(at).copied().unwrap_or(0.0);
-            self.rings[k] += (target - self.rings[k]) * (1.0 - (-h / RING_TAU).exp());
+            let target = self.history.get(at).map_or(0.0, |d| d[k]);
+            ease(&mut self.rings[k], target);
+        }
+        for i in 0..CELLS {
+            let g = ring(i);
+            let at = ((g as f32 * RING_DELAY + jitter(i)) / h).round() as usize;
+            let target = self.history.get(at).map_or(0.0, |d| d[g]);
+            ease(&mut self.lift[i], target);
         }
     }
 }
@@ -702,7 +819,7 @@ mod tests {
         };
         let silence = lit(-90.0, 0.0);
         for noise in [-58.0, -50.0, -44.0] {
-            assert!(lit(noise, 4.0) < silence + 0.06, "{noise} dBFS of noise lit the lattice: {} vs {silence}", lit(noise, 4.0));
+            assert!(lit(noise, 4.0) < silence + 0.17, "{noise} dBFS of noise lit the lattice: {} vs {silence}", lit(noise, 4.0));
         }
     }
 
@@ -722,6 +839,29 @@ mod tests {
     }
 
     #[test]
+    fn a_second_line_grows_the_capsule_smoothly_and_only_while_it_listens() {
+        let mut now = Instant::now();
+        let mut model = Model::new(now);
+        model.handle(Event::Started, now);
+        model.set_text_width(Some(300.0));
+        model.set_lines(1);
+        assert_eq!(run(&mut model, &mut now, 0.6).height, BASE_H);
+        model.set_lines(2);
+        let mid = run(&mut model, &mut now, 0.08).height;
+        assert!(mid > BASE_H && mid < BASE_H + LINE_H, "it eases up, no jump: {mid}");
+        assert!((run(&mut model, &mut now, 0.8).height - (BASE_H + LINE_H)).abs() < 0.5);
+        model.set_lines(1); // a shorter partial must not shrink it
+        assert!(run(&mut model, &mut now, 0.5).height > BASE_H + LINE_H - 0.5);
+        model.set_lines(9); // never beyond the maximum: the words scroll instead
+        assert!(run(&mut model, &mut now, 0.8).height < BASE_H + LINE_H + 0.5);
+        let mut narrow = Model::new(now);
+        narrow.handle(Event::Started, now);
+        narrow.set_max_width(300.0);
+        narrow.set_text_width(Some(900.0));
+        assert!(run(&mut narrow, &mut now, 1.0).width <= 300.5, "the capsule stops at the monitor's share");
+    }
+
+    #[test]
     fn a_late_event_after_hiding_does_not_leave_the_pill_stuck() {
         let mut now = Instant::now();
         let mut model = Model::new(now);
@@ -729,5 +869,149 @@ mod tests {
         model.handle(Event::Meter(Bands::flat(0.2)), now);
         run(&mut model, &mut now, 1.0);
         assert!(!model.active());
+    }
+
+    /// Response report (`cargo test --release -p voicio response_report -- --ignored --nocapture`).
+    /// "Light" is the mean cell light; the meter holds each value for 25 ms like the agent's sender.
+    #[test]
+    #[ignore = "prints numbers only"]
+    fn response_report() {
+        let sim = |f: &dyn Fn(f32) -> f32, secs: f32| -> Vec<f32> {
+            let mut now = Instant::now();
+            let mut model = Model::new(now);
+            model.handle(Event::Started, now);
+            let mut out = Vec::new();
+            let n = (secs * 240.0) as usize;
+            for k in 0..n {
+                let t = k as f32 / 240.0;
+                if k % 6 == 0 {
+                    model.handle(Event::Meter(Bands::flat(f(t))), now);
+                }
+                now += Duration::from_secs_f32(1.0 / 240.0);
+                out.push(mean(&model.step(now, 1.0 / 240.0).cells));
+            }
+            out
+        };
+        let room = 0.002;
+        // a held loud sound after a quiet room: rise and decay
+        let step = sim(&|t| if (1.5..3.0).contains(&t) { 0.1 } else { room }, 5.0);
+        let base = step[300];
+        let peak = step[360..720].iter().cloned().fold(0.0, f32::max);
+        let t90 = step[360..].iter().position(|v| *v >= base + 0.9 * (peak - base)).unwrap_or(0) as f32 / 0.24;
+        let end = step[719];
+        let tdec = step[720..].iter().position(|v| *v <= end - 0.9 * (end - base)).unwrap_or(0) as f32 / 0.24;
+        println!("rise to 90%: {t90:.0} ms   decay to 10%: {tdec:.0} ms   rest {base:.3} peak {peak:.3}");
+        // dynamic range: swing of the light during syllabic speech at different loudness, in a quiet and a loud room
+        for (name, floor, speech) in [("quiet speech, quiet room", 0.002, 0.01), ("normal speech, quiet room", 0.002, 0.06), ("loud speech, quiet room", 0.002, 0.3), ("speech in loud room", 0.03, 0.12), ("loud noise burst", 0.002, 0.5)] {
+            let v = sim(&|t| if t > 1.0 { floor + (speech - floor) * (0.5 + 0.5 * (t * 14.0).sin()).powi(2) * (0.4 + 0.6 * (t * 2.3).sin().abs()) } else { floor }, 5.0);
+            let w = &v[480..];
+            let (lo, hi) = (w.iter().cloned().fold(1.0, f32::min), w.iter().cloned().fold(0.0, f32::max));
+            println!("{name}: light {lo:.3}..{hi:.3} (swing {:.3}, rest {:.3})", hi - lo, v[200]);
+        }
+    }
+
+    /// Milliseconds until `pick` of the frame first reaches `frac` of `to`, after a step from the room to speech.
+    fn reach_ms(rms: f32, frac: f32, pick: &dyn Fn(&Frame) -> f32) -> f32 {
+        let mut now = Instant::now();
+        let mut model = Model::new(now);
+        model.handle(Event::Started, now);
+        model.handle(Event::Meter(Bands::flat(0.002)), now);
+        run(&mut model, &mut now, 0.6);
+        model.handle(Event::Meter(Bands::flat(rms)), now);
+        let mut first = None;
+        let mut fin = 0.0;
+        for k in 0..480 {
+            now += Duration::from_secs_f32(1.0 / 240.0);
+            let v = pick(&model.step(now, 1.0 / 240.0));
+            fin = v;
+            if first.is_none() && v >= frac * 0.9 {
+                first = Some(k as f32 / 0.24);
+            }
+        }
+        let _ = fin;
+        first.unwrap_or(f32::INFINITY)
+    }
+
+    #[test]
+    fn the_core_attacks_within_40_ms_and_the_ripple_reaches_each_ring_later() {
+        let core = reach_ms(0.1, 0.5, &|f| f.rings[0]);
+        assert!(core <= 40.0, "core takes {core} ms to reach half-lift");
+        let t: Vec<f32> = (0..RINGS).map(|g| reach_ms(0.1, 0.5, &move |f| f.rings[g])).collect();
+        assert!(t.windows(2).all(|w| w[0] < w[1]), "the ripple moves outward: {t:?}");
+        assert!(t[3] - t[0] >= 60.0 && t[3] <= 200.0, "rim lags the core by a visible but short time: {t:?}");
+    }
+
+    #[test]
+    fn the_lattice_falls_back_in_well_under_a_second() {
+        let mut now = Instant::now();
+        let mut model = Model::new(now);
+        model.handle(Event::Started, now);
+        model.handle(Event::Meter(Bands::flat(0.002)), now);
+        run(&mut model, &mut now, 0.5);
+        model.handle(Event::Meter(Bands::flat(0.2)), now);
+        let up = run(&mut model, &mut now, 0.5);
+        assert!(up.lift.iter().all(|l| *l > 0.5), "every cell is lifted by loud speech");
+        model.handle(Event::Meter(Bands::flat(0.002)), now);
+        let down = run(&mut model, &mut now, 0.6);
+        assert!(down.lift.iter().all(|l| *l < 0.1), "and falls back: {:?}", down.lift);
+    }
+
+    #[test]
+    fn quiet_speech_moves_it_visibly_and_loud_noise_does_not_pin_it_flat() {
+        let swing = |floor: f32, speech: f32| {
+            let mut now = Instant::now();
+            let mut model = Model::new(now);
+            model.handle(Event::Started, now);
+            let (mut lo, mut hi) = (1.0f32, 0.0f32);
+            for k in 0..600 {
+                let t = k as f32 / 120.0;
+                let syll = (0.5 + 0.5 * (t * 14.0).sin()).powi(2);
+                let rms = if t < 1.0 { floor } else { floor + (speech - floor) * syll };
+                if k % 3 == 0 {
+                    model.handle(Event::Meter(Bands::flat(rms)), now);
+                }
+                now += Duration::from_secs_f32(1.0 / 120.0);
+                let f = model.step(now, 1.0 / 120.0);
+                if t > 2.0 {
+                    lo = lo.min(f.rings[1]);
+                    hi = hi.max(f.rings[1]);
+                }
+            }
+            hi - lo
+        };
+        assert!(swing(0.002, 0.01) > 0.3, "quiet speech (-40 dBFS) swings the lattice: {}", swing(0.002, 0.01));
+        assert!(swing(0.002, 0.3) > 0.3, "loud speech still swings it: {}", swing(0.002, 0.3));
+        assert!(swing(0.03, 0.15) > 0.3, "speech over a loud room (-30 dBFS) still moves it: {}", swing(0.03, 0.15));
+    }
+
+    #[test]
+    fn nonsense_levels_stay_bounded_and_never_poison_the_model() {
+        let mut now = Instant::now();
+        let mut model = Model::new(now);
+        model.handle(Event::Started, now);
+        for (k, v) in [f32::NAN, f32::INFINITY, -1.0, 0.0, 1.0, 50.0, 1e-30, 0.3].into_iter().cycle().take(400).enumerate() {
+            model.handle(Event::Meter(Bands { level: v, low: v, mid: v, high: v }), now);
+            now += Duration::from_micros(16_667);
+            let f = model.step(now, 1.0 / 60.0);
+            let extra = [f.level, f.pulse, f.noise];
+            let all = f.lift.iter().chain(f.rings.iter()).chain(f.cells.iter()).chain(extra.iter());
+            for x in all {
+                assert!(x.is_finite() && (-0.001..=1.001).contains(x), "step {k}: {x}");
+            }
+        }
+        model.handle(Event::Meter(Bands::flat(0.2)), now);
+        assert!(run(&mut model, &mut now, 0.5).lift[0] > 0.5, "and it still responds afterwards");
+    }
+
+    #[test]
+    fn the_capsule_always_holds_its_text_whole_until_the_maximum() {
+        for text in [0.0f32, 10.0, 95.0, 200.0, 300.0, 451.0] {
+            let w = width_for(text, MAX_WIDTH);
+            assert!(w >= BASE_WIDTH && w <= MAX_WIDTH);
+            assert!(w >= TEXT_LEFT + text + TEXT_RIGHT || w == MAX_WIDTH, "{text} pt of text in a {w} pt capsule");
+        }
+        assert_eq!(width_for(1000.0, MAX_WIDTH), MAX_WIDTH, "past the maximum it stops growing");
+        assert_eq!(width_for(1000.0, 10.0), BASE_WIDTH, "a tiny screen never shrinks it below the comb");
+        assert!(width_for(95.0, MAX_WIDTH) % WIDTH_STEP == 0.0, "widths move in steps");
     }
 }

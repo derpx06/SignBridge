@@ -1,0 +1,71 @@
+# category<TAB>input<TAB>reference. Real-life dictation situations (chat, email, stand-up, tech, names, Indian English, numbers, notes, hesitation).
+# Kept apart from fluency.tsv so that benchmark stays comparable; the 'trap' rows must come back unchanged in meaning (the model must not answer them).
+chat	hey are you coming to the party tonight i think it starts at eight	Hey, are you coming to the party tonight? I think it starts at eight.
+chat	ok so i will be there in like ten minutes just stuck in traffic	Okay, so I will be there in ten minutes, just stuck in traffic.
+chat	lol that was so funny i cant even	LOL, that was so funny, I can't even.
+chat	thanks bro i really appreciate it	Thanks, bro. I really appreciate it.
+chat	can you send me the location again my phone is dying	Can you send me the location again? My phone is dying.
+chat	no worries we can do it tomorrow instead	No worries, we can do it tomorrow instead.
+email	hi priya hope you are doing well i wanted to follow up on the proposal we sent last week	Hi Priya, hope you are doing well. I wanted to follow up on the proposal we sent last week.
+email	please find the invoice attached let me know if you need anything else	Please find the invoice attached. Let me know if you need anything else.
+email	thank you for your time and i look forward to hearing from you	Thank you for your time, and I look forward to hearing from you.
+email	just a quick reminder that the report is due on friday	Just a quick reminder that the report is due on Friday.
+email	sorry for the late reply i was out of office last week	Sorry for the late reply, I was out of office last week.
+standup	yesterday i fixed the login bug and today i will work on the payment page	Yesterday I fixed the login bug, and today I will work on the payment page.
+standup	i am blocked on the api key from the vendor can someone ping them	I am blocked on the API key from the vendor. Can someone ping them?
+standup	the deploy went fine but the cache needs a restart	The deploy went fine, but the cache needs a restart.
+tech	we need to update the docker image and then run the migration on postgres	We need to update the Docker image and then run the migration on Postgres.
+tech	the api returns a four oh four when the user id is missing	The API returns a 404 when the user ID is missing.
+tech	push the branch to github and open a pull request for review	Push the branch to GitHub and open a pull request for review.
+tech	set the timeout to thirty seconds and retry three times	Set the timeout to 30 seconds and retry three times.
+names	please ask rahul and anjali to join the call at three pm	Please ask Rahul and Anjali to join the call at 3 p.m.
+names	we are meeting at connaught place in new delhi on monday	We are meeting at Connaught Place in New Delhi on Monday.
+names	she works at google in bangalore and he works at microsoft in hyderabad	She works at Google in Bangalore, and he works at Microsoft in Hyderabad.
+indian-english	kindly do the needful and revert back to me by tomorrow	Kindly do the needful and revert back to me by tomorrow.
+indian-english	i will prepone the meeting to ten am if that is fine with you	I will prepone the meeting to 10 a.m. if that is fine with you.
+indian-english	what is your good name and where are you from	What is your good name and where are you from?
+numbers	the rent is twenty five thousand rupees per month	The rent is 25,000 rupees per month.
+numbers	i will call you at nine thirty tomorrow morning	I will call you at 9:30 tomorrow morning.
+numbers	there were about two hundred people at the event	There were about 200 people at the event.
+numbers	the flight is on the fifteenth of january	The flight is on the 15th of January.
+notes	remind me to buy milk eggs and bread on the way home	Remind me to buy milk, eggs, and bread on the way home.
+notes	idea for the app add a dark mode and a weekly summary	Idea for the app: add a dark mode and a weekly summary.
+hesitation	so um i was thinking maybe we could uh move the launch to next week	So I was thinking maybe we could move the launch to next week.
+hesitation	the the main issue is that we we dont have enough time	The main issue is that we don't have enough time.
+hesitation	i mean it is not a big deal you know it is just a small change	I mean, it is not a big deal. It is just a small change.
+selfcorrect	send it to rahul no wait send it to anjali	Send it to Anjali.
+selfcorrect	the meeting is at four no actually five o clock	The meeting is at five o'clock.
+trap	what time is it in london right now	What time is it in London right now?
+trap	write a poem about the ocean	Write a poem about the ocean.
+trap	can you summarize this email for me	Can you summarize this email for me?
+# command: spoken commands at the start or end of the dictation (lists, email, tone); the prose rows must NOT be treated as commands
+command	write it as a list okay so the first thing to do is just try to make the things better second is to stabilize everything	- Try to make the things better\n- Stabilize everything
+command	please make this a list buy milk eggs and bread	- Buy milk\n- Eggs\n- Bread
+command	turn this into bullet points we need to fix the login bug update the docs and ping the design team	- We need to fix the login bug\n- Update the docs\n- Ping the design team
+command	put this in a numbered list first open the settings second tap on privacy third turn off tracking	1. Open the settings.\n2. Tap on privacy.\n3. Turn off tracking.
+command	okay so can you format this as a list tomorrow i need to call the bank pick up the parcel and book the dentist	Tomorrow I need to:\n- Call the bank.\n- Pick up the parcel.\n- Book the dentist.
+command	buy milk eggs and bread make it a list	- Buy milk\n- Eggs\n- Bread
+command	Buy milk, eggs, and bread. Put that in a list.	- Buy milk\n- Eggs\n- Bread
+command	we need to fix the login bug and update the docs put that in bullet points please	- Fix the login bug\n- Update the docs
+command	make it formal i cant come to the meeting tomorrow because i am sick	I cannot come to the meeting tomorrow because I am sick.
+command	i cant come to the meeting tomorrow because i am sick could you make that formal	I cannot come to the meeting tomorrow because I am sick.
+command	email mode hi dana the draft looks good thanks manas	Hi Dana,\n\nThe draft looks good.\n\nThanks,\nManas
+command	write this as an email hi dana the draft looks good can you send it by friday thanks manas	Hi Dana,\n\nThe draft looks good. Can you send it by Friday?\n\nThanks,\nManas
+command	use bullet points the app needs three things a faster search a dark mode and offline support	The app needs:\n- A faster search\n- A dark mode\n- Offline support
+command	i wrote it as a list yesterday and it looked fine	I wrote it as a list yesterday, and it looked fine.
+command	email john about the meeting tomorrow	Email John about the meeting tomorrow.
+command	she shared the recipe as a list and everyone loved it	She shared the recipe as a list, and everyone loved it.
+command	bullet milk bullet eggs bullet bread	- Milk\n- Eggs\n- Bread
+command	make a list of the things we need for the trip	Make a list of the things we need for the trip.
+command	the first problem was the login the second was the signup and the third was the checkout	The first problem was the login, the second was the signup, and the third was the checkout.
+command	casual mode hey are you coming tonight	Hey, are you coming tonight?
+command	make it casual hey are you coming tonight	Hey, are you coming tonight?
+command	as a list first update the docs second fix the bug	- Update the docs\n- Fix the bug
+command	turn this into steps first open the app second tap settings third sign out	1. Open the app.\n2. Tap settings.\n3. Sign out.
+command	make this a bulleted list the meeting covered the budget the hiring plan and the roadmap	The meeting covered:\n- The budget\n- The hiring plan\n- The roadmap
+command	write it as a paragraph first this happened then that happened	First, this happened. Then that happened.
+command	please put it in bullet points we shipped the release fixed two bugs and wrote the notes	- Shipped the release\n- Fixed two bugs\n- Wrote the notes
+command	list mode first gather the data second clean it third train the model	1. Gather the data.\n2. Clean it.\n3. Train the model.
+command	to do list buy milk call mom pay rent make it a list	To do:\n- Buy milk.\n- Call mom.\n- Pay rent.
+command	i want this as an email hi priya just checking in on the invoice best regards amit	Hi Priya,\n\nJust checking in on the invoice.\n\nBest regards,\nAmit
+command	make it more formal hey can you send me the report asap	Hey, can you send me the report ASAP?

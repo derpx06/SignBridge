@@ -7,11 +7,13 @@ pub mod bands;
 pub mod model;
 pub mod paint;
 pub mod spring;
+pub mod theme;
 
 /// Developer tool (`voicio pill-snapshot out.ppm`): paints every look, dark and light, over a
 /// backdrop and saves one picture, so the animation can be reviewed without a compositor.
 pub fn snapshot(path: &std::path::Path) -> std::io::Result<()> {
     use model::{Bands, Event, Model, NoticeKind};
+    theme::select_from_env();
     use std::time::{Duration, Instant};
 
     // Each look: the events that lead to it, then how long to let it play.
@@ -65,7 +67,7 @@ pub fn snapshot(path: &std::path::Path) -> std::io::Result<()> {
                 frame = model.step(now, 1.0 / 60.0);
             }
             let mut buffer = Vec::new();
-            paint::paint(&frame, &paint::Target { width: w, height: h, scale, dark }, &mut buffer);
+            paint::paint(&frame, &paint::Target { width: w, height: h, scale, top: paint::TOP, dark }, &mut buffer);
             tiles.push((buffer, dark));
         }
     }

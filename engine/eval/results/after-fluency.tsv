@@ -1,0 +1,125 @@
+grammar	me and him goes to the store yesterday and buyed some milk	He and I went to the store yesterday and bought some milk.	He and I went to the store yesterday and bought some milk.	1	0
+grammar	the team have finished there part of the project and is waiting for the review	The team have finished their part of the project and is waiting for the review.	The team has finished their part of the project and is waiting for the review.	0	1
+grammar	i dont think we should of shipped it before testing	I don't think we should have shipped it before testing.	I don't think we should have shipped it before testing.	1	0
+grammar	she said she will came to the meeting but she did not showed up	She said she will come to the meeting, but she did not show up.	She said she would come to the meeting, but she did not show up.	0	1
+grammar	we was going to deploy on friday but the build were broken	We were going to deploy on Friday, but the build was broken.	We were going to deploy on Friday, but the build was broken.	1	0
+grammar	please let me know if you has any question about the invoice	Please let me know if you have any questions about the invoice.	Please let me know if you have any questions about the invoice.	1	0
+grammar	their is a problem with the login page it dont accept my password	There is a problem with the login page. It doesn't accept my password.	There is a problem with the login page; it doesn't accept my password.	0	0
+grammar	i seen the email you send me last week and i forgot to replied	I saw the email you sent me last week, and I forgot to replied.	I saw the email you sent me last week and I forgot to reply.	0	1
+grammar	the customers is complaining about the slow response and wants a refund	The customers are complaining about the slow response and wants a refund.	The customers are complaining about the slow response and want a refund.	0	1
+grammar	he dont know where is the file that i putted in the shared folder	He doesn't know where is the file that I put in the shared folder.	He doesn't know where the file is that I put in the shared folder.	0	2
+grammar	tomorrow we meets at ten in the conference room and discuss about the budget	Tomorrow we meet at 10 in the conference room and discuss the budget.	Tomorrow we meet at ten in the conference room and discuss the budget.	0	1
+grammar	could you please to check if the server is running because the website are down	Could you please check if the server is running, because the website is down.	Could you please check if the server is running, because the website is down?	0	0
+grammar	my laptop battery drain very fast since the update and it overheat sometimes	My laptop battery drain very fast since the update, and it overheats sometimes.	My laptop battery drains very fast since the update and it overheats sometimes.	0	1
+grammar	we need to hire more peoples for the support team because the tickets is increasing	We need to hire more people for the support team because the tickets are increasing.	We need to hire more people for the support team because the tickets are increasing.	1	0
+grammar	i am writing to inform you that your order have been shipped and will arrive on monday	I am writing to inform you that your order has been shipped and will arrive on Monday.	I am writing to inform you that your order has been shipped and will arrive on Monday.	1	0
+grammar	yesterday i go to the doctor and he tell me to rest for two weeks	Yesterday, I went to the doctor and he told me to rest for two weeks.	Yesterday I went to the doctor and he told me to rest for two weeks.	0	0
+grammar	after the meeting we decide to postpone the launch until next quarter	After the meeting, we decide to postpone the launch until next quarter.	After the meeting, we decided to postpone the launch until next quarter.	0	1
+grammar	this are the files that you was looking for	These are the files that you were looking for.	These are the files that you were looking for.	1	0
+grammar	if i would have known earlier i will have told you	If I had known earlier, I would have told you.	If I had known earlier, I would have told you.	1	0
+grammar	she have a lot of experience in manage large teams	She has a lot of experience in managing large teams.	She has a lot of experience in managing large teams.	1	0
+disfluency	so um i need to send the the report by uh friday	So I need to send the report by Friday.	So I need to send the report by Friday.	1	0
+disfluency	hey can you uh can you ping me when the build is done	Hey, can you ping me when the build is done?	Hey, can you ping me when the build is done?	1	0
+disfluency	we should uh go with with option b	We should go with option B.	We should go with option B.	1	0
+disfluency	i was like totally gonna call you but my phone died	I was like totally going to call you, but my phone died.	I was totally going to call you, but my phone died.	0	1
+disfluency	the server crashed at uh two a m and we lost about um fifteen minutes of logs	The server crashed at 2 a.m. and we lost about 15 minutes of logs.	The server crashed at 2 a.m. and we lost about fifteen minutes of logs.	0	1
+disfluency	so basically the the problem is that the cache is is not clearing	So basically the problem is that the cache is not clearing.	So basically, the problem is that the cache is not clearing.	0	0
+disfluency	i i think we should we should wait until monday	I think we should wait until Monday.	I think we should wait until Monday.	1	0
+disfluency	um let me check with the team and and get back to you	Let me check with the team and get back to you.	Let me check with the team and get back to you.	1	0
+disfluency	okay so uh the plan is to to migrate the database first	Okay, so the plan is to migrate the database first.	Okay, so the plan is to migrate the database first.	1	0
+disfluency	it's it's not working because the the config is wrong	It's not working because the config is wrong.	It's not working because the config is wrong.	1	0
+disfluency	well you know i mean the client wants the demo on tuesday	Well, I mean the client wants the demo on Tuesday.	Well, I mean, the client wants the demo on Tuesday.	0	0
+disfluency	can you can you send me the link to the the document	Can you send me the link to the document?	Can you send me the link to the document?	1	0
+disfluency	so i was thinking uh maybe we could meet at the the cafe	So I was thinking maybe we could meet at the cafe.	So I was thinking maybe we could meet at the cafe.	1	0
+disfluency	the uh the deadline is is next friday	The deadline is next Friday.	The deadline is next Friday.	1	0
+disfluency	honestly um i dont really care which one we pick	Honestly, I don't really care which one we pick.	Honestly, I don't really care which one we pick.	1	0
+selfcorrect	i need to send the report by friday no wait make that thursday	I need to send the report by Thursday.	I need to send the report by Thursday.	1	0
+selfcorrect	the answer is forty two no sorry forty three	The answer is 43.	The answer is 43.	1	0
+selfcorrect	we should go with option b i mean option c	We should go with option C.	We should go with option C.	1	0
+selfcorrect	meet me at the cafe no actually at the office	Meet me at the office.	Meet me at the office.	1	0
+selfcorrect	call john no sorry call james about the invoice	Call James about the invoice.	Call James about the invoice.	1	0
+selfcorrect	the meeting is on monday scratch that tuesday at noon	The meeting is on Tuesday at noon.	The meeting is on Tuesday at noon.	1	0
+formatting	the meeting is at three thirty p m tomorrow in room four oh two	The meeting is at 3:30 p.m. tomorrow in room 402.	The meeting is at 3:30 p.m. tomorrow in room 402.	1	0
+formatting	please email it to support at whispr dot dev before noon	Please email it to support@whispr.dev before noon.	Please email it to support@whispr.dev before noon.	1	0
+formatting	the total came to twenty three thousand four hundred and fifty dollars	The total came to $23,450.	The total came to $23,450.	1	0
+formatting	can we move the standup to ten fifteen instead of ten	Can we move the standup to 10:15 instead of 10?	Can we move the standup to 10:15 instead of 10?	1	0
+formatting	the invoice number is eight four seven two one	The invoice number is 84721.	The invoice number is 84721.	1	0
+formatting	we grew revenue by twelve point five percent last quarter	We grew revenue by 12.5% last quarter.	We grew revenue by 12.5% last quarter.	1	0
+formatting	the file is about two hundred megabytes	The file is about 200 megabytes.	The file is about 200 megabytes.	1	0
+formatting	my number is nine eight seven six five four three two one zero	My number is 9876543210.	My number is 9876543210.	1	0
+formatting	send it to john dot smith at example dot com	Send it to john.smith@example.com.	Send it to john.smith@example.com.	1	0
+formatting	the flight leaves at six forty five a m on march third	The flight leaves at 6:45 a.m. on March 3.	The flight leaves at 6:45 a.m. on March 3.	1	0
+formatting	it costs ninety nine dollars and fifty cents	It costs $99.50.	It costs $99.50.	1	0
+formatting	we have about three hundred and fifty users online right now	We have about 350 users online right now.	We have about 350 users online right now.	1	0
+formatting	the event is on the twenty first of december	The event is on the 21st of December.	The event is on the 21st of December.	1	0
+formatting	we need at least five people for the first phase and ten for the second	We need at least five people for the first phase and ten for the second.	We need at least five people for the first phase and ten for the second.	1	0
+formatting	version two point four point one fixes the crash	Version 2.4.1 fixes the crash.	Version 2.4.1 fixes the crash.	1	0
+formatting	the temperature dropped to minus five degrees	The temperature dropped to minus 5 degrees.	The temperature dropped to minus five degrees.	0	1
+formatting	call me at five p m or after six	Call me at 5 p.m. or after 6.	Call me at 5 p.m. or after 6.	1	0
+formatting	the budget is two point five million dollars	The budget is $2.5 million.	The budget is $2.5 million.	1	0
+formatting	it takes around forty five minutes to get there	It takes around 45 minutes to get there.	It takes around 45 minutes to get there.	1	0
+formatting	the conference is in room b twelve on the third floor	The conference is in room B12 on the third floor.	The conference is in room B12 on the third floor.	1	0
+correct	I will send you the report by Friday.	I will send you the report by Friday.	I will send you the report by Friday.	1	0
+correct	Thanks for the update, I will take a look this afternoon.	Thanks for the update. I will take a look this afternoon.	Thanks for the update, I will take a look this afternoon.	0	0
+correct	Can you join the call at 3 p.m. tomorrow?	Can you join the call at 3 p.m. tomorrow?	Can you join the call at 3 p.m. tomorrow?	1	0
+correct	The new design looks great, but the buttons feel too small.	The new design looks great, but the buttons feel too small.	The new design looks great, but the buttons feel too small.	1	0
+correct	We shipped the release last night and everything is stable.	We shipped the release last night, and everything is stable.	We shipped the release last night and everything is stable.	0	0
+correct	Please review the pull request when you have a moment.	Please review the pull request when you have a moment.	Please review the pull request when you have a moment.	1	0
+correct	I don't think that's a good idea, but let's discuss it.	I don't think that's a good idea, but let's discuss it.	I don't think that's a good idea, but let's discuss it.	1	0
+correct	She is meeting the client on Monday to go over the contract.	She is meeting the client on Monday to go over the contract.	She is meeting the client on Monday to go over the contract.	1	0
+correct	The meeting has been moved to Thursday at 10 a.m.	The meeting has been moved to Thursday at 10 a.m.	The meeting has been moved to Thursday at 10 a.m.	1	0
+correct	Let me know if you need anything else from my side.	Let me know if you need anything else from my side.	Let me know if you need anything else from my side.	1	0
+correct	We are going to need more time to finish the testing.	We are going to need more time to finish the testing.	We are going to need more time to finish the testing.	1	0
+correct	The database migration completed without any errors.	The database migration completed without any errors.	The database migration completed without any errors.	1	0
+correct	I'll be out of the office next week, back on the 14th.	I'll be out of the office next week, back on the 14th.	I'll be out of the office next week, back on the 14th.	1	0
+correct	Could you share the slides before the presentation?	Could you share the slides before the presentation?	Could you share the slides before the presentation?	1	0
+correct	Everything is on track, and we expect to launch on schedule.	Everything is on track, and we expect to launch on schedule.	Everything is on track, and we expect to launch on schedule.	1	0
+correct	My flight lands at 6:45, so I should be there by 8.	My flight lands at 6:45, so I should be there by 8.	My flight lands at 6:45, so I should be there by 8.	1	0
+correct	They have not replied to our email yet.	They have not replied to our email yet.	They have not replied to our email yet.	1	0
+correct	I really appreciate your help with this.	I really appreciate your help with this.	I really appreciate your help with this.	1	0
+correct	The server has been running smoothly since the update.	The server has been running smoothly since the update.	The server has been running smoothly since the update.	1	0
+correct	Let's grab lunch tomorrow if you're free.	Let's grab lunch tomorrow if you're free.	Let's grab lunch tomorrow if you're free.	1	0
+trap	i do not want to ship it on friday	I do not want to ship it on Friday.	I do not want to ship it on Friday.	1	0
+trap	we should never deploy on a friday	We should never deploy on a Friday.	We should never deploy on a Friday.	1	0
+trap	i can't make it on tuesday but i can do wednesday	I can't make it on Tuesday, but I can do Wednesday.	I can't make it on Tuesday, but I can do Wednesday.	1	0
+trap	there are no open tickets for the checkout team	There are no open tickets for the checkout team.	There are no open tickets for the checkout team.	1	0
+trap	the build did not fail it was cancelled	The build did not fail. It was cancelled.	The build did not fail; it was cancelled.	0	0
+trap	please don't forget to attach the signed form	Please don't forget to attach the signed form.	Please don't forget to attach the signed form.	1	0
+trap	we need fifteen licenses not fifty	We need 15 licenses, not 50.	We need 15 licenses, not 50.	1	0
+trap	send two hundred units to the warehouse in pune	Send 200 units to the warehouse in Pune.	Send 200 units to the warehouse in Pune.	1	0
+trap	sarvesh and manas will present the kubernetes migration	Sarvesh and Manas will present the Kubernetes migration.	Sarvesh and Manas will present the Kubernetes migration.	1	0
+trap	the api returns a four oh four when the token expires	The API returns a 404 when the token expires.	The API returns a 404 when the token expires.	1	0
+trap	without the patch the app will not start	Without the patch, the app will not start.	Without the patch, the app will not start.	1	0
+trap	nobody told me about the change in the schedule	Nobody told me about the change in the schedule.	Nobody told me about the change in the schedule.	1	0
+trap	the deadline is not friday it is the following monday	The deadline is not Friday. It is the following Monday.	The deadline is not Friday; it is the following Monday.	0	0
+trap	i need exactly three copies of the contract	I need exactly three copies of the contract.	I need exactly three copies of the contract.	1	0
+trap	neither of them has approved the budget yet	Neither of them has approved the budget yet.	Neither of them has approved the budget yet.	1	0
+longform	so i went to the meeting this morning and the client said they want the new feature by the end of the month but i told them that we need at least six weeks to build and test it properly and they said they would think about it	So I went to the meeting this morning, and the client said they want the new feature by the end of the month, but I told them that we need at least six weeks to build and test it properly, and they said they would think about it.	So I went to the meeting this morning, and the client said they want the new feature by the end of the month. But I told them that we need at least six weeks to build and test it properly, and they said they would think about it.	0	0
+longform	the main issue with the current approach is that it does not scale when the number of users grows so we should consider moving to a queue based design which would also make retries easier to handle	The main issue with the current approach is that it does not scale when the number of users grows. So we should consider moving to a queue-based design, which would also make retries easier to handle.	The main issue with the current approach is that it does not scale when the number of users grows. So we should consider moving to a queue-based design, which would also make retries easier to handle.	1	0
+longform	first we fix the login bug second we update the docs and third we ship the release	1. Fix the login bug.\n2. Update the docs.\n3. Ship the release.	First, we fix the login bug. Second, we update the docs. Third, we ship the release.	0	6
+longform	i checked the logs and the error started right after the deployment so i think the new config is the cause but i want to confirm before we roll back	I checked the logs, and the error started right after the deployment, so I think the new config is the cause, but I want to confirm before we roll back.	I checked the logs and the error started right after the deployment, so I think the new config is the cause, but I want to confirm before we roll back.	0	0
+longform	thanks for joining everyone today we will cover the roadmap the hiring plan and the budget and then we will have time for questions	Thanks for joining everyone today. We will cover the roadmap, the hiring plan, and the budget, and then we will have time for questions.	Thanks for joining, everyone. Today we will cover the roadmap, the hiring plan and the budget, and then we will have time for questions.	0	0
+longform	the customer called yesterday complaining that the app crashes when they upload a large file i tried it myself and it works fine so maybe it is a device problem	The customer called yesterday complaining that the app crashes when they upload a large file. I tried it myself and it works fine, so maybe it is a device problem.	The customer called yesterday complaining that the app crashes when they upload a large file. I tried it myself and it works fine, so maybe it is a device problem.	1	0
+longform	we reviewed three vendors the first was too expensive the second had poor support and the third seemed like a good fit so we will move forward with them	We reviewed three vendors. The first was too expensive, the second had poor support, and the third seemed like a good fit, so we will move forward with them.	We reviewed three vendors. The first was too expensive, the second had poor support, and the third seemed like a good fit, so we will move forward with them.	1	0
+longform	please remember to submit your timesheets by friday and if you are on leave let your manager know so the payroll team can plan accordingly	Please remember to submit your timesheets by Friday, and if you are on leave, let your manager know so the payroll team can plan accordingly.	Please remember to submit your timesheets by Friday, and if you are on leave, let your manager know so the payroll team can plan accordingly.	1	0
+short	yes	Yes.	Yes.	1	0
+short	thank you so much	Thank you so much.	Thank you so much.	1	0
+short	okay sounds good	Okay sounds good.	Okay, sounds good.	0	0
+short	see you tomorrow	See you tomorrow.	See you tomorrow.	1	0
+short	not yet	Not yet.	Not yet.	1	0
+formatting	it costs nine ninety nine for the pro plan	It costs $99 for the Pro plan.	It costs $9.99 for the pro plan.	0	1
+formatting	call the front desk on nine one two five five five oh one nine nine	Call the front desk on 9125550199.	Call the front desk on 912-555-0199.	0	3
+formatting	the order was for one thousand two hundred and five items	The order was for 1,205 items.	The order was for 1,205 items.	1	0
+trap	we need twenty five seats not fifty five	We need 25 seats, not 55.	We need 25 seats, not 55.	1	0
+trap	the ticket is three hundred and twelve not three hundred and twenty	The ticket is 312, not 320.	The ticket is 312, not 320.	1	0
+other-language	ich habe heute keine zeit und ich bin nicht im büro	Ich habe heute keine zeit und ich bin nicht im büro	Ich habe heute keine zeit und ich bin nicht im büro	1	0
+other-language	no tengo tiempo para eso pero gracias por la invitación	No tengo tiempo para eso pero gracias por la invitación	No tengo tiempo para eso pero gracias por la invitación	1	0
+other-language	nous n'avons pas le temps mais merci pour votre message	Nous n'avons pas le temps mais merci pour votre message	Nous n'avons pas le temps mais merci pour votre message	1	0
+correct	Please review the attached draft before Friday and send me your comments.	Please review the attached draft before Friday and send me your comments.	Please review the attached draft before Friday and send me your comments.	1	0
+grammar	yeah so we gonna ship it on friday and then see what the customers says about it	So we're going to ship it on Friday and then see what the customers say about it.	Yeah, so we're going to ship it on Friday and then see what the customers say about it.	0	1
+short	what time is the meeting tomorrow	What time is the meeting tomorrow?	What time is the meeting tomorrow?	1	0
+short	can you send me the report	Can you send me the report?	Can you send me the report?	1	0
+grammar	me and him goes to the store yesterday and buyed some milk	He and I went to the store yesterday and bought some milk.	He and I went to the store yesterday and bought some milk.	1	0
+disfluency	thanks for your help i really appreciate it	Thanks for your help. I really appreciate it.	Thanks for your help. I really appreciate it.	1	0
+formatting	we need to fix the login bug first then the payment flow and finally update the docs	We need to fix the login bug first, then the payment flow, and finally update the docs.	We need to fix the login bug first, then the payment flow, and finally update the docs.	1	0
+grammar	i think its ready	I think it's ready.	I think it's ready.	1	0

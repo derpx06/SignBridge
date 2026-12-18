@@ -52,7 +52,7 @@ Two processes, so model memory is released exactly by ending a process:
   It has no native ML dependencies and must keep type-checking for Windows and macOS.
   The recording pill is `src/pill/`: `model.rs` (pure, time-injected lifecycle and motion, unit-tested),
   `bands.rs` (bass/mid/treble loudness) and `paint.rs` (CPU signed-distance painter, identical on every OS),
-  shown by the Slint `Overlay` in `ui.rs`. The look is the approved "Paper & Ink" canvas with
+  shown by the Slint `Overlay` in `ui/`. The look is the approved "Paper & Ink" canvas with
   honeycomb v2 (`Capsule.dc.html`, `Honeycomb2.dc.html`): an ink capsule 40 pt tall, 37 soft pointy-top
   hexagons in rings 1/6/12/18 (bevelled cream cells, orange core), rings lifting from the centre out with
   the voice (60 ms apart, ~200 ms ease), a slate rim for room noise, an amber sweep while working, a lime
@@ -149,6 +149,6 @@ engine/scripts/install.sh                                # ~/.local/bin, systemd
   `sherpa-onnx-sys` needs. The toolchain is Rust 1.93, so `sysinfo` is pinned to 0.38.
 - `src/ort_arena.rs` patches the ONNX Runtime C API table (linker `--wrap`, see `build.rs`). It is
   tied to the ORT bundled with `sherpa-onnx-sys =1.13.8`; re-check the table size and indices on upgrade.
-- The engine worker never writes audio to disk and makes no network calls. Cloud requests live only in the app layer (`engine/crates/app/src/cloud.rs`) and only when the user turned a provider on. Keep it that way.
+- The engine worker never writes audio to disk and makes no network calls. Cloud requests live only in the app layer (`engine/crates/app/src/cloud/`) and only when the user turned a provider on. Keep it that way.
 - `gnome-extension/voicio@derpx06.github.io` (GJS) talks to the agent over D-Bus and types through
   `Main.inputMethod`; keep its D-Bus interface in sync with `crates/app/src/dbus.rs`.

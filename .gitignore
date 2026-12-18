@@ -28,3 +28,5 @@ local.properties
 /extension/apps/chrome/e2e/.profile/
 *.ppm
 /Voicio Chrome extension prototype/
+/engine/target*/
+gschemas.compiled

@@ -45,7 +45,7 @@ match memguard::advice(self.guard, tier) {
     memguard::Action::RefuseWithNotice(text) => { self.show_notice(text); return; }
 }
 ```
-3. `ui.rs` / pill: reuse the amber `Notice` look (adjust-something) with text "Low memory"; clear it when `guard == Ok`.
+3. `ui/` / pill: reuse the amber `Notice` look (adjust-something) with text "Low memory"; clear it when `guard == Ok`.
 4. `worker.rs` (or `engine/src/` worker main), first line of `worker` startup: `voicio::memguard::prefer_oom_victim()` equivalent; the engine crate cannot import the app module, so inline: `let _ = std::fs::write("/proc/self/oom_score_adj", "500");` under `#[cfg(target_os="linux")]`.
 5. Unit file (`install.sh` / voicio.service `[Service]`): `MemoryHigh=900M` and `MemoryMax=1200M`.
 6. Keep the existing `VOICIO_FAKE_AVAILABLE_MB` hook: build the Snapshot from `memory::Monitor::sample()` in tests instead of `memguard::sample()` if the hook is needed.

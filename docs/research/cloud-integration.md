@@ -12,7 +12,7 @@ One file describes every provider for all three surfaces: id, model-first `name`
 upload-and-poll, `upload`/`create`/`status`/`result`/`cleanup`. `excluded` lists providers left out, with the
 reason the UI shows. Top level: the fixed LLM `prompt` and the `locales` table (en -> en-US) for Azure.
 
-- Desktop: `include_str!` in `engine/crates/app/src/cloud.rs`.
+- Desktop: `include_str!` in `engine/crates/app/src/cloud/`.
 - Android: `core/build.gradle.kts` adds `providers/` as a resource dir, so the file is on the core classpath
   (tests) and in the APK (`cloud-stt.json` at the APK root). No copy, no hand-written table.
 - Chrome: `extension/packages/core/src/cloud.ts` imports the JSON; `apps/chrome/manifest.config.ts` builds the
@@ -66,7 +66,7 @@ Keys go only in headers, never in a URL or a log line; every test asserts no req
 
 ## API used by the UIs
 
-- Rust (`cloud.rs`): `providers() -> &'static [Provider]` (pub `id, name, maker, models, default_model,
+- Rust (`cloud/`): `providers() -> &'static [Provider]` (pub `id, name, maker, models, default_model,
   price_note, speed_note, host, docs, needs_region, slow, experimental, notes, max_seconds`), `excluded()`,
   `provider(id)`, `Provider::host_for(region)`, `Provider::disclosure(region)`,
   `test_key(id, key, model, region) -> Result<(), CloudError>`, `save_key/load_key/delete_key(id, ..)` (0600 file

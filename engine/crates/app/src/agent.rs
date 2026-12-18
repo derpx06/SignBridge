@@ -413,6 +413,9 @@ impl Agent {
             }
             Cmd::ReloadConfig(config) => {
                 self.trigger.set_mode(Mode::parse(&config.shortcut_mode));
+                if config.shortcut != self.config.shortcut {
+                    self.frontend.shortcut_changed(&config.shortcut);
+                }
                 // A different pack or language model: the next dictation loads it (never mid-dictation).
                 let model_changed = (config.tier(), &config.speech_pack, &config.language, &config.cpu_mode, config.cleanup_model_id())
                     != (self.config.tier(), &self.config.speech_pack, &self.config.language, &self.config.cpu_mode, self.config.cleanup_model_id());

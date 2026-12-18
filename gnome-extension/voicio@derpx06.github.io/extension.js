@@ -36,6 +36,9 @@ const EngineProxy = Gio.DBusProxy.makeProxyWrapper(`
     <method name="Attach3"><arg type="b" direction="out"/></method>
     <method name="PillShown"><arg type="b" direction="in"/></method>
     <method name="ShortcutBound"><arg type="b" direction="out"/></method>
+    <method name="Shortcut"><arg type="s" direction="out"/></method>
+    <method name="FallbackBound"><arg type="b" direction="in"/></method>
+    <signal name="ShortcutChanged"><arg type="s"/></signal>
     <method name="Detach"/>
     <method name="TypingFailed"><arg type="s" direction="in"/></method>
     <method name="Status">
@@ -1194,6 +1197,14 @@ export default class VoicioExtension extends Extension {
             this._proxy.connectSignal('Level', (_p, _s, [level]) => this._ui()?.pushLevel(level)),
             this._proxy.connectSignal('ThemeChanged', (_p, _s, [json]) => this._applyTheme(json)),
             this._proxy.connectSignal('ThemePreview', () => this._playPreview()),
+            // The user picked another key in Voicio's settings: the fallback binding (if it is the one in use) follows.
+            this._proxy.connectSignal('ShortcutChanged', (_p, _s, [accel]) => {
+                this._setFallbackKey(accel);
+                if (this._bound) {
+                    this._unbindFallback();
+                    this._addFallback();
+                }
+            }),
             this._proxy.connectSignal('Error', (_p, _s, [message]) => {
                 console.warn(`Voicio: ${message}`);
                 this._clearPreview(); // an error never leaves underlined words in the field
@@ -1217,7 +1228,23 @@ export default class VoicioExtension extends Extension {
         });
     }
 
+    // Take the user's key from the agent first: this setting used to stay on its F9 default, so a chosen key never worked here.
     _bindFallback() {
+        if (this._bound)
+            return;
+        this._proxy?.ShortcutRemote((result, error) => {
+            if (!error && result?.[0])
+                this._setFallbackKey(result[0]);
+            this._addFallback();
+        });
+    }
+
+    _setFallbackKey(accel) {
+        if (accel)
+            this.getSettings().set_strv('dictate', [accel]);
+    }
+
+    _addFallback() {
         if (this._bound)
             return;
         const action = Main.wm.addKeybinding('dictate', this.getSettings(), Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
@@ -1225,6 +1252,8 @@ export default class VoicioExtension extends Extension {
         this._bound = action !== Meta.KeyBindingAction.NONE;
         if (!this._bound)
             this._message('The dictation shortcut is used by something else. Run `voicio toggle` instead.');
+        else
+            this._proxy?.FallbackBoundRemote(true, () => {});
     }
 
     _unbindFallback() {
@@ -1232,6 +1261,7 @@ export default class VoicioExtension extends Extension {
             return;
         Main.wm.removeKeybinding('dictate');
         this._bound = false;
+        this._proxy?.FallbackBoundRemote(false, () => {});
     }
 
     _applyTheme(json) {

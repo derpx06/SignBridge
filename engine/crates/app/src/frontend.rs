@@ -299,6 +299,16 @@ impl Frontend {
         }
     }
 
+    /// The user chose another key: the GNOME extension's fallback binding follows (GNOME accelerator form).
+    pub fn shortcut_changed(&self, shortcut: &str) {
+        #[cfg(target_os = "linux")]
+        if let Some(bus) = &self.bus {
+            bus.shortcut_changed(&crate::gnome_keys::accel(shortcut));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = shortcut;
+    }
+
     /// The pill's theme changed: the extension (if any) redraws with the new palette.
     pub fn theme_changed(&self, config: &Config) {
         #[cfg(target_os = "linux")]
@@ -384,7 +394,7 @@ impl Frontend {
             pill: self.pill_backend(),
             shortcut_denied: crate::hotkey::portal_failed(),
             fallback: crate::hotkey::fallback(),
-            shortcut_ready: crate::hotkey::portal_bound() || self.extension_owns_shortcut() || !matches!(self.desktop, Desktop::Gnome | Desktop::Wayland),
+            shortcut_ready: crate::hotkey::shortcut_active() || self.extension_owns_shortcut() || !matches!(self.desktop, Desktop::Gnome | Desktop::Wayland),
         };
         let issues = crate::health::check(&facts);
         ui::set_health(issues.first().map(|i| (i.problem.clone(), i.fix.clone(), i.action.map(|a| a.label()).unwrap_or("").to_string())));
@@ -399,7 +409,7 @@ impl Frontend {
         match crate::hotkey::fallback() {
             // The GNOME keybinding fallback runs `voicio toggle`: no key release, so tap only.
             Some(crate::hotkey::Fallback::Active { key, .. }) => Some((key, "toggle".into())),
-            _ if crate::hotkey::portal_bound() || self.extension_owns_shortcut() || !matches!(self.desktop, Desktop::Gnome | Desktop::Wayland) => {
+            _ if crate::hotkey::shortcut_active() || self.extension_owns_shortcut() || !matches!(self.desktop, Desktop::Gnome | Desktop::Wayland) => {
                 Some((config.shortcut.clone(), config.shortcut_mode.clone()))
             }
             _ => None,

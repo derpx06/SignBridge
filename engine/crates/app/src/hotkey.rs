@@ -30,6 +30,28 @@ pub fn portal_bound() -> bool {
     }
 }
 
+/// The key the user chose, as last handed to the desktop's shortcut service ("" before the first request).
+pub fn wanted_shortcut() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        portal::LAST.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        String::new()
+    }
+}
+
+/// The GNOME extension bound the key itself (the desktop's shortcut service had not answered): it now works, tap to toggle.
+static EXTENSION_BOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_extension_bound(on: bool) {
+    EXTENSION_BOUND.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+/// Some route delivers the key: the desktop's shortcut service, or the extension's own binding.
+pub fn shortcut_active() -> bool {
+    portal_bound() || EXTENSION_BOUND.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The desktop's shortcut service refused (or never answered) the last request.
 pub fn portal_failed() -> bool {
     #[cfg(target_os = "linux")]
@@ -122,6 +144,8 @@ mod portal {
     pub static BOUND: AtomicBool = AtomicBool::new(false);
     /// The key the portal session should hold; changing it (and setting RESTART) swaps the binding live.
     static WANT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    /// The key as the user wrote it ("Alt+Super+Space"), for the GNOME extension's own fallback binding.
+    pub static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
     static RESTART: AtomicBool = AtomicBool::new(false);
     static SWAPPED: AtomicBool = AtomicBool::new(false);
 
@@ -159,6 +183,7 @@ mod portal {
     }
 
     pub fn spawn(shortcut: String, tx: Sender<Msg>) {
+        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = shortcut.clone();
         *WANT.lock().unwrap_or_else(|e| e.into_inner()) = trigger(&shortcut);
         if RUNNING.swap(true, Ordering::SeqCst) {
             // A session is serving (or waiting): make it bind the new key. Pressing and releasing the

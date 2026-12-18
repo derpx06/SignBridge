@@ -117,6 +117,17 @@ impl Service {
         crate::hotkey::portal_bound()
     }
 
+    /// The key the user chose, in GNOME's accelerator form ("<Alt><Super>space"): what the extension's fallback binding must grab.
+    fn shortcut(&self) -> String {
+        crate::gnome_keys::accel(&crate::hotkey::wanted_shortcut())
+    }
+
+    /// The extension reports that it bound (true) or released (false) the key itself.
+    fn fallback_bound(&self, on: bool) {
+        crate::hotkey::set_extension_bound(on);
+        let _ = self.tx.lock().unwrap_or_else(|e| e.into_inner()).send(crate::agent::Msg::Command(crate::agent::Cmd::Recheck));
+    }
+
     /// The extension could not type `text` into the focused app (no input-method focus, keys it cannot
     /// press): type it with the agent's own path, and fall back to the clipboard.
     fn typing_failed(&self, text: &str) {
@@ -227,6 +238,9 @@ impl Service {
     }
 
     #[zbus(signal)]
+    async fn shortcut_changed(emitter: &SignalEmitter<'_>, accel: &str) -> zbus::Result<()>;
+
+    #[zbus(signal)]
     async fn theme_changed(emitter: &SignalEmitter<'_>, theme: &str) -> zbus::Result<()>;
 
     /// Settings' Preview button: play listening, tidying, typed on the extension's pill (it types nothing).
@@ -285,6 +299,11 @@ impl Bus {
 
     pub fn theme_changed(&self, json: &str) {
         let _ = block_on(Service::theme_changed(self.iface.signal_emitter(), json));
+    }
+
+    /// The user picked another key: the extension's fallback binding follows.
+    pub fn shortcut_changed(&self, accel: &str) {
+        let _ = block_on(Service::shortcut_changed(self.iface.signal_emitter(), accel));
     }
 
     pub fn theme_preview(&self) {

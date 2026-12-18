@@ -34,6 +34,10 @@ A 5-second sentence decodes in about 0.14 s (Lite) or 0.5 s (Quality) after the 
   the Android engine). Without it the 0.6B model returned nothing at all for one clean 14.5 s sentence (41 words lost)
   whose speech starts at the first sample. Before -> after: clean 2.91 -> 2.37 % (Lite), 3.99 -> 1.97 % (Quality);
   noisy average 4.13 -> 4.13 % (Lite), 3.34 -> 3.08 % (Quality).
+- The noise filter (`engine/src/denoise.rs`, on by default) checked on this real noise, WER without -> with it
+  (Lite / Quality): cafe 0 dB 15.59 -> 13.79 / 10.19 -> 9.35; station 0 dB 6.71 -> 6.71 / 6.00 -> 5.16; traffic 0 dB
+  3.48 -> 3.36 / 3.12 -> 2.88; cafe 5 dB 4.68 -> 4.44 / 3.36 -> 2.52; living room 0 dB 4.20 -> 3.84 / 3.12 -> 3.36.
+  Better in 8 of 10, equal in 1, slightly worse in 1: it stays on.
 - Most remaining Quality "errors" on clean speech are British spellings (colour, neighbours) against American
   references, not misheard words.
 

@@ -12,7 +12,7 @@ Versions: desktop, GNOME extension and Android 0.9.0 (beta); Chrome stays on its
 
 ## Build
 - Desktop: `cd engine && bash scripts/package-release.sh` -> `dist/voicio-<v>-linux-x86_64.tar.gz` + `.sha256`.
-- Android: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk flock /tmp/claude-1000/build.lock ./gradlew --no-daemon --max-workers=2 :app:bundleRelease` -> `app/build/outputs/bundle/release/app-release.aab` (Play) and `:app:assembleRelease` for a sideload APK. Signing: set `VOICIO_KEYSTORE`, `VOICIO_KEYSTORE_PASSWORD`, `VOICIO_KEY_ALIAS`, `VOICIO_KEY_PASSWORD` (env or `~/.gradle/gradle.properties`); never commit the keystore. Without them the build is unsigned.
+- Android: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk flock "${VOICIO_GRADLE_LOCK:-/tmp/gradle-build.lock}" ./gradlew --no-daemon --max-workers=2 :app:bundleRelease` -> `app/build/outputs/bundle/release/app-release.aab` (Play) and `:app:assembleRelease` for a sideload APK. Signing: set `VOICIO_KEYSTORE`, `VOICIO_KEYSTORE_PASSWORD`, `VOICIO_KEY_ALIAS`, `VOICIO_KEY_PASSWORD` (env or `~/.gradle/gradle.properties`); never commit the keystore. Without them the build is unsigned.
 - Chrome: `cd extension && pnpm install && pnpm --filter @voicio/chrome zip`.
 
 ## Checks before tagging

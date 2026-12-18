@@ -14,7 +14,7 @@ run() { $A shell input swipe "$@"; sleep 1.2; }
 run $X $Y $((W/4)) $((H/2)) 350        # drag across and up
 run $((W/4)) $((H/2)) $((W*3/4)) $((H/3)) 350  # drag to the other side
 run $((W*3/4)) $((H/3)) $((W/4)) $((H/2+300)) 300 # fast flick
-$A logcat -d -s VoicioPlace | tee /tmp/claude-1000/voicioplace.log | awk '
+$A logcat -d -s VoicioPlace | tee "${TMPDIR:-/tmp}/voicioplace.log" | awk '
   { for(i=1;i<=NF;i++){split($i,k,"="); v[k[1]]=k[2]}
     n++; s[v["src"]]++
     d=sqrt(v["dx"]*v["dx"]+v["dy"]*v["dy"])

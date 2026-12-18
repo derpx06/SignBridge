@@ -13,7 +13,7 @@ OOM-killed:
 ```bash
 cd /home/manas/Documents/whispr
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk GRADLE_USER_HOME=/home/manas/.gradle
-flock /tmp/claude-1000/desklink-gradle.lock ./gradlew --no-daemon --max-workers=2 :core:test :app:testDebugUnitTest :app:assembleDebug
+flock "${VOICIO_GRADLE_LOCK:-/tmp/gradle-build.lock}" ./gradlew --no-daemon --max-workers=2 :core:test :app:testDebugUnitTest :app:assembleDebug
 scripts/fetch-sherpa-android.sh   # once: native sherpa-onnx libs into app/src/main/jniLibs (git-ignored)
 ```
 

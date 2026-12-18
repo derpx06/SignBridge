@@ -87,6 +87,11 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
         private var speechStart = -1
         private var lastPartialAt = 0L
         private val finals = ArrayList<String>() // touched only on `worker`
+        private val spans = ArrayList<IntArray>() // (start, end) sample of each final, in step with `finals`; only on `worker`
+
+        /** Each final utterance as (start ms, end ms, text), valid after [stop]: the times for meeting notes. */
+        var timed: List<Triple<Long, Long, String>> = emptyList()
+            private set
         private val partial = AtomicReference<Pair<Int, Int>?>(null) // (start, end) of the live utterance
         @Volatile private var cancelled = false
         @Volatile private var stopped = false
@@ -148,6 +153,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
                     val text = decode(chunk)
                     if (text.isNotEmpty()) {
                         finals.add(text)
+                        spans.add(intArrayOf(start, end))
                         onLive(finals.joinToString(" "))
                     }
                 } } // ponytail: a closed engine rejects work; the dictation just ends
@@ -187,7 +193,10 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
                 partial.set(null)
             }
             // Wait for decodes outside the lock so the main thread's feed() is never held up.
-            val text = runCatching { worker.submit<String> { finals.joinToString(" ") }.get() }.getOrDefault("")
+            val text = runCatching { worker.submit<String> {
+                timed = finals.indices.map { Triple(spans[it][0] * 1000L / SAMPLE_RATE, spans[it][1] * 1000L / SAMPLE_RATE, finals[it]) }
+                finals.joinToString(" ")
+            }.get() }.getOrDefault("")
             synchronized(vadLock) {
                 runCatching { vad.reset() }
                 pcm = audio.copyOf(size)

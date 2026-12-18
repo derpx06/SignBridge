@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Meeting notes keep listening with the screen off, with a notification that says so and a Stop button. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- For model downloads the user starts, and for a cloud provider if the user turns one on; otherwise dictation never opens a connection. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets the download screen say "no connection" or "mobile data" before it starts. -->
@@ -65,6 +69,10 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+        <service
+            android:name=".engine.MeetingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- Voicio Keyboard: voice-first keyboard, needs no accessibility permission. -->
         <service
             android:name=".ime.VoicioIme"

@@ -24,6 +24,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -239,6 +240,52 @@ private fun Fab(text: String, onClick: () -> Unit) {
     ) {
         Lattice(size = 26.dp, tile = null)
         Text(text, style = T.Button.copy(fontSize = 15.sp), color = Color.White)
+    }
+}
+
+/** Meeting notes: start, the time and the last words while it listens, and a link to the saved note. */
+@Composable
+private fun MeetingCard(onOpen: (Long) -> Unit) {
+    val context = LocalContext.current
+    val live = com.whispr.app.engine.MeetingService.Live
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(live.on) { while (live.on) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1_000) } }
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        com.whispr.app.engine.MeetingService.start(context)
+    }
+    val start = {
+        // The notification (with Stop) needs permission on Android 13+; the meeting is recorded either way.
+        if (android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else com.whispr.app.engine.MeetingService.start(context)
+    }
+    Column(
+        Modifier.padding(horizontal = S.L, vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(if (live.on) C.Ink else C.Card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val secs = (now - live.startedAt) / 1000
+                Text(
+                    if (live.on) "Taking meeting notes · %d:%02d".format(secs / 60, secs % 60) else if (live.saving) "Saving the notes…" else "Meeting notes",
+                    style = T.Title.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), color = if (live.on) Color.White else C.Ink,
+                )
+                Text(
+                    if (live.on) live.last.ifEmpty { "Listening. The screen can turn off." }
+                    else "Writes down a meeting in the room or a call on speaker, with times. Text only, on this phone.",
+                    style = T.Body2.copy(fontSize = 13.sp, lineHeight = 18.sp), color = if (live.on) Color.White.copy(alpha = 0.78f) else C.InkSoft, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            PrimaryButton(
+                if (live.on) "Stop" else "Start",
+                onClick = { if (live.on) com.whispr.app.engine.MeetingService.stop(context) else start() },
+                modifier = Modifier.width(112.dp), color = if (live.on) C.Core else C.Ink, enabled = !live.saving,
+            )
+        }
+        if (!live.on && live.error.isNotEmpty()) Text(live.error, style = T.Caption, color = C.Muted)
+        val saved = live.savedNoteId
+        if (!live.on && saved != null) Text("Notes saved. Open them", style = T.Label.copy(fontWeight = FontWeight.Bold), color = C.Ink, modifier = Modifier.clip(Corners.Item).clickable { onOpen(saved) }.padding(vertical = 4.dp))
     }
 }
 
@@ -504,8 +551,9 @@ private fun NotesScreen(onOpen: (Long) -> Unit) {
     val grid = rememberLazyStaggeredGridState()
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = S.M)) {
         PageTitle("Notes", Modifier.padding(horizontal = S.L))
+        MeetingCard(onOpen)
         if (NotesStore.items.isEmpty()) {
-            EmptyState("No notes yet", "Tap New voice note and talk. Voicio writes it up.")
+            EmptyState("No notes yet", "Tap New voice note and talk. Voicio writes it up. For a meeting, tap Start above.")
             return@Column
         }
         LazyVerticalStaggeredGrid(

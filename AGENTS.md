@@ -39,6 +39,9 @@ Models are downloaded in the app (checksum-pinned, `flow/ModelDownloader.kt`) in
   cream round an orange core; moods rest/voice/noise/working/tick/notice/progress) on the Home hero, bubble, keyboard mic key and icon.
 - Voicio Keyboard (`ime/`, an IME next to the accessibility bubble): docked, or floating (draggable card over the app, not resized)
   and landscape (shorter keys, wider card). `cloud/` + `ui/CloudScreen.kt`: optional BYO-key providers, off by default.
+  Meeting notes (`engine/MeetingService.kt`, card on the Notes tab): a microphone foreground service, so it keeps
+  listening with the screen off; engine sessions roll over every 25 min; saved as a note with a time per stretch of
+  talk (`core/.../MeetingNotes.kt`). Android does not let apps capture other apps' call audio, so there is no You/Others.
   Review UI without a device: `:app:testDebugUnitTest` writes Robolectric snapshots to `app/build/snap/*.png`; look at them after UI edits.
 
 ## Desktop app (Rust workspace, `engine/`)

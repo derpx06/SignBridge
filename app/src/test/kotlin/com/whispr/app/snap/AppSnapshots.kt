@@ -186,6 +186,12 @@ class AppSnapshots {
 
     @Test fun notes02Grid() { notes(); shell(); tap("Notes"); rule.snap("notes_02_grid") }
 
+    @Test fun notes05MeetingRecording() {
+        val live = com.whispr.app.engine.MeetingService.Live
+        live.on = true; live.startedAt = System.currentTimeMillis() - 754_000; live.last = "so the launch moves to Thursday and Priya owns the checklist"
+        try { notes(); shell(); tap("Notes"); rule.snap("notes_05_meeting_recording") } finally { live.on = false; live.last = "" }
+    }
+
     @Test fun notes03EditorNew() { shell(); tap("Notes"); tap("New voice note"); rule.snap("notes_03_editor_new") }
 
     @Test fun notes04EditorFilled() {

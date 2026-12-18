@@ -43,14 +43,17 @@ data class FlowState(
 /** Where the speech models live: the app's private storage (no storage permission, invisible to other apps). */
 object ModelStore {
     fun root(context: Context): File = File(context.filesDir, "models")
-    fun asr(context: Context) = File(root(context), "parakeet-110m")
+    /** The model the user picked (Models screen); Parakeet 110M until they pick another. */
+    fun selected(context: Context): AsrModel = AsrCatalog.byId(FlowSettings(context).asrModel) ?: AsrCatalog.byId(AsrCatalog.DEFAULT)!!
+    fun dir(context: Context, model: AsrModel) = File(root(context), model.id)
+    fun asr(context: Context) = dir(context, selected(context))
     fun vad(context: Context) = File(root(context), "silero_vad.onnx")
-    /** Smallest believable sizes. The native loader crashes the whole process (SIGSEGV) on a truncated model, so refuse those up front. */
-    private val MIN_BYTES = mapOf("encoder.int8.onnx" to 10_000_000L, "decoder.int8.onnx" to 100_000L, "joiner.int8.onnx" to 100_000L, "tokens.txt" to 1_000L)
     private const val MIN_VAD_BYTES = 100_000L
+    /** Every file present at exactly its catalogue size. The native loader crashes the whole process (SIGSEGV) on a truncated model, so refuse those up front. */
+    fun installed(context: Context, model: AsrModel): Boolean =
+        model.files.all { f -> File(dir(context, model), f.name).let { it.isFile && it.length() == f.size } }
     fun ready(context: Context): Boolean =
-        MIN_BYTES.all { (name, min) -> File(asr(context), name).let { it.isFile && it.length() >= min } } &&
-            vad(context).let { it.isFile && it.length() >= MIN_VAD_BYTES }
+        installed(context, selected(context)) && vad(context).let { it.isFile && it.length() >= MIN_VAD_BYTES }
 }
 
 /**
@@ -505,7 +508,9 @@ object EngineHolder {
     @Synchronized
     fun get(context: Context): SherpaEngine {
         main.removeCallbacks(unload)
-        return engine ?: SherpaEngine(ModelStore.asr(context), ModelStore.vad(context)).also { engine = it }
+        val wanted = ModelStore.selected(context)
+        engine?.takeIf { it.modelId != wanted.id }?.let { it.close(); engine = null } // the user picked another model
+        return engine ?: SherpaEngine(ModelStore.dir(context, wanted), ModelStore.vad(context), wanted).also { engine = it }
     }
 
     fun touch() {

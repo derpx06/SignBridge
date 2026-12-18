@@ -112,6 +112,7 @@ import com.whispr.app.data.Note
 import com.whispr.app.data.NotesStore
 import com.whispr.app.flow.FlowAccessibilityService
 import com.whispr.app.flow.FlowSettings
+import com.whispr.app.flow.AsrCatalog
 import com.whispr.app.flow.ModelDownloader
 import com.whispr.app.flow.ModelStore
 import com.whispr.app.ime.VoicioIme
@@ -157,7 +158,7 @@ fun MainShell(settings: FlowSettings, onReplayWelcome: () -> Unit) {
     val snacks = Snacks(remember { SnackbarHostState() }, rememberCoroutineScope())
     StatusBarIcons(dark = true)
     BackHandler(enabled = sub == null && tab != 0) { tab = 0 }
-    BackHandler(enabled = sub != null && sub?.startsWith("note:") == false) { sub = if (sub == "model" || sub == "smart") "models" else null }
+    BackHandler(enabled = sub != null && sub?.startsWith("note:") == false) { sub = if (sub?.startsWith("model:") == true || sub == "smart") "models" else null }
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val size = sizeFor(maxWidth)
@@ -206,7 +207,7 @@ fun MainShell(settings: FlowSettings, onReplayWelcome: () -> Unit) {
             }
             s == "about" -> Page { AboutScreen(onBack = { sub = null }, onReplay = onReplayWelcome) }
             s == "models" -> Page { ModelsScreen(settings, onBack = { sub = null }, onOpen = { sub = it }) }
-            s == "model" -> Page { ModelScreen(onBack = { sub = "models" }) }
+            s.startsWith("model:") -> Page { ModelScreen(AsrCatalog.byId(s.removePrefix("model:")) ?: ModelStore.selected(context), settings, onBack = { sub = "models" }) }
             s == "smart" -> Page { SmartEditScreen(settings, onBack = { sub = "models" }) }
             s == "cloud" -> Page { CloudScreen(settings, onBack = { sub = null }) }
             s == "words" -> Page { WordsScreen(settings, snacks, onBack = { sub = null }) }
@@ -381,6 +382,7 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
     val bubbleOn = tick >= 0 && FlowAccessibilityService.instance != null
     val keyboardOn = tick >= 0 && VoicioIme.isEnabled(context)
     val model = tick >= 0 && ModelStore.ready(context)
+    val asrModel = ModelStore.selected(context)
     val wantsBubble = settings.inputMode != "keyboard"
     val wantsKeyboard = settings.inputMode != "bubble"
     var practice by rememberSaveable { mutableStateOf("") }
@@ -438,12 +440,12 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
                 if (wantsKeyboard && !keyboardOn) SetupRow(Icons.Keyboard, C.Peach, "Voicio Keyboard", "Turn it on in your keyboard list", "Turn on") { VoicioIme.openEnableSettings(context) }
                 if (wantsBubble && !bubbleOn) SetupRow("M12 3a9 9 0 110 18 9 9 0 010-18z", C.Sky, "Floating bubble", "Allow it under Accessibility", "Turn on") { openBubbleSettings(context) }
                 if (!model) SetupRow(
-                    Icons.Down, C.Lime, "Parakeet 110M",
+                    Icons.Down, C.Lime, asrModel.name,
                     when {
                         downloading && phase == ModelDownloader.Phase.Unpacking -> "Unpacking. This takes a minute."
                         downloading -> "Downloading · ${(ModelDownloader.progress * 100).toInt()}%"
                         downloadError != null -> downloadError!!
-                        else -> "Speech model · ${ModelDownloader.DOWNLOAD_MB} MB, once"
+                        else -> "Speech model · ${asrModel.downloadMb} MB, once"
                     },
                     if (downloading) null else if (downloadError != null) "Retry" else "Get", error = downloadError != null && !downloading,
                 ) { downloadError = startModelDownload(context) }
@@ -469,8 +471,8 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
         ) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(C.Ink), contentAlignment = Alignment.Center) { Lattice(size = 36.dp, tile = null) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Parakeet 110M", style = T.Title.copy(fontSize = 15.sp), color = C.Ink)
-                Text(if (model) "English · by NVIDIA · on this phone" else "English · by NVIDIA · not downloaded", style = T.Caption, color = C.Muted)
+                Text(asrModel.name, style = T.Title.copy(fontSize = 15.sp), color = C.Ink)
+                Text("${shortLanguages(asrModel)} · by ${asrModel.maker} · ${if (model) "on this phone" else "not downloaded"}", style = T.Caption, color = C.Muted)
             }
             Text("Change", style = T.Label.copy(fontSize = 13.sp), color = C.AccentInk)
         }

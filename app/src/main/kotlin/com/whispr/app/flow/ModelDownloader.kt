@@ -47,19 +47,8 @@ object ModelDownloader {
     /** Archive + unpacked copy exist together for a moment, plus headroom. */
     private const val NEEDED_BYTES = 320L * 1024 * 1024
 
-    private const val ASR_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2"
-    private const val ASR_SHA256 = "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b"
     private const val VAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
     private const val VAD_SHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
-
-    /** Files kept from the archive (its folder name is dropped) and their SHA-256. */
-    private val FILES = mapOf(
-        "encoder.int8.onnx" to "0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657",
-        "decoder.int8.onnx" to "f7c331c5504c2e593c76ed22b728e3f554af6c4a383dde862e719ced08b1da19",
-        "joiner.int8.onnx" to "bf7dff69e9f2cdbe9943d70da358f38b361c115ba0105bae7e908e0d6ec782f6",
-        "tokens.txt" to "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10",
-    )
 
     enum class Phase { Idle, Downloading, Unpacking, Done, Failed }
 
@@ -67,6 +56,8 @@ object ModelDownloader {
     var phase by mutableStateOf(Phase.Idle); private set
     var progress by mutableFloatStateOf(0f); private set
     var error by mutableStateOf<String?>(null); private set
+    /** The catalogue id being downloaded (or last downloaded), so a list can show progress on the right row. */
+    var current by mutableStateOf(AsrCatalog.DEFAULT); private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -75,30 +66,33 @@ object ModelDownloader {
     val running: Boolean get() = job?.isActive == true
 
     /** Checks the phone can take the download now. Cheap; call from the UI thread. */
-    fun preflight(context: Context): Preflight {
+    fun preflight(context: Context, model: AsrModel = ModelStore.selected(context)): Preflight {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
         if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return Preflight.Offline
         val dir = ModelStore.root(context).also { it.mkdirs() }
-        val partial = File(dir, ".download/asr.part").takeIf { it.exists() }?.length() ?: 0L
-        if (StatFs(dir.path).availableBytes + partial < NEEDED_BYTES) return Preflight.NoSpace
+        val partial = File(dir, ".download").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        // Archive and unpacked copy exist together for a moment; file-by-file downloads need the files once, plus headroom.
+        val needed = if (model.archiveUrl != null) NEEDED_BYTES else model.installedBytes + 150L * 1024 * 1024
+        if (StatFs(dir.path).availableBytes + partial < needed) return Preflight.NoSpace
         if (cm.isActiveNetworkMetered) return Preflight.Metered
         return Preflight.Ok
     }
 
     /** True when a half-finished download is waiting to be resumed. */
-    fun hasPartial(context: Context) = File(ModelStore.root(context), ".download/asr.part").length() > 0
+    fun hasPartial(context: Context) = File(ModelStore.root(context), ".download").walkTopDown().any { it.isFile && it.length() > 0 }
 
     /** Starts (or continues) the download in the background. Does nothing if one is already running. */
-    fun start(context: Context) {
+    fun start(context: Context, model: AsrModel = ModelStore.selected(context)) {
         if (running) return
+        current = model.id
         val app = context.applicationContext
         cancelled = false
         error = null
         phase = Phase.Downloading
         job = scope.launch {
             try {
-                download(app) { progress = it }
+                download(app, model) { progress = it }
                 phase = Phase.Done
             } catch (e: Exception) {
                 if (cancelled) { phase = Phase.Idle } else { error = friendly(e); phase = Phase.Failed }
@@ -112,41 +106,68 @@ object ModelDownloader {
     /** Forgets a finished or failed run so a screen opened later starts clean. */
     fun reset() { if (!running) { phase = Phase.Idle; error = null; progress = 0f } }
 
-    /** Removes the installed model and any half-finished download. */
+    /** Removes one installed speech model (and its half-finished download), keeping the others. */
+    fun deleteModel(context: Context, model: AsrModel) {
+        cancel()
+        EngineHolder.close()
+        ModelStore.dir(context, model).deleteRecursively()
+        File(ModelStore.root(context), ".download").listFiles { f -> f.name.startsWith(model.id) || (model.archiveUrl != null && f.name == "asr.part") }?.forEach { it.deleteRecursively() }
+        reset()
+    }
+
+    /** Removes every installed speech model, the voice detector and any half-finished download. */
     fun delete(context: Context) {
         cancel()
         EngineHolder.close()
         // Keep the optional Smart Edit model (it lives under the same root).
-        ModelStore.asr(context).deleteRecursively()
+        AsrCatalog.all.forEach { ModelStore.dir(context, it).deleteRecursively() }
         ModelStore.vad(context).delete()
         ModelStore.root(context).listFiles { f -> f.name.endsWith(".download") || f.name.endsWith(".partial") }?.forEach { it.deleteRecursively() }
         reset()
     }
 
     /** [onProgress] gets 0..1. Blocks; call from a background thread. Throws [DownloadException] or an IOException. */
-    fun download(context: Context, onProgress: (Float) -> Unit) {
+    fun download(context: Context, model: AsrModel, onProgress: (Float) -> Unit) {
         val root = ModelStore.root(context).also { it.mkdirs() }
         val work = File(root, ".download").also { it.mkdirs() }
+        val staged = File(work, model.id)
         var ok = false
         try {
             phase = Phase.Downloading
-            val archive = File(work, "asr.part")
-            fetch(ASR_URL, archive, ASR_SHA256) { onProgress(it * 0.85f) }
-            phase = Phase.Unpacking
-            val staged = File(work, "parakeet-110m").also { it.deleteRecursively(); it.mkdirs() }
-            extract(archive, staged) { onProgress(0.85f + it * 0.12f) }
+            if (model.archiveUrl != null) {
+                val archive = File(work, "asr.part")
+                fetch(model.archiveUrl, archive, model.archiveSha256) { onProgress(it * 0.85f) }
+                phase = Phase.Unpacking
+                staged.deleteRecursively(); staged.mkdirs()
+                extract(archive, staged, model.files.associate { it.name to it.sha256 }) { onProgress(0.85f + it * 0.12f) }
+            } else {
+                // One file at a time, each resumable and checked; a finished file is kept if the next one fails.
+                staged.mkdirs()
+                val total = model.installedBytes.toFloat()
+                var before = 0L
+                for (f in model.files) {
+                    val done = File(staged, f.name)
+                    if (!(done.isFile && done.length() == f.size)) {
+                        val part = File(work, "${model.id}-${f.name}.part")
+                        fetch(f.url, part, f.sha256) { onProgress((before + it * f.size) / total * 0.97f) }
+                        if (!part.renameTo(done)) throw DownloadException("Could not save the model. Free some storage and try again.")
+                    }
+                    before += f.size
+                }
+            }
             val vad = File(work, "silero_vad.onnx")
-            fetch(VAD_URL, vad, VAD_SHA256) { }
+            val haveVad = ModelStore.vad(context).let { it.isFile && it.length() > 100_000L }
+            if (!haveVad) fetch(VAD_URL, vad, VAD_SHA256) { }
             EngineHolder.close()
-            val target = ModelStore.asr(context)
+            val target = ModelStore.dir(context, model)
             target.deleteRecursively()
             if (!staged.renameTo(target)) throw DownloadException("Could not install the model. Free some storage and try again.")
-            if (!vad.renameTo(ModelStore.vad(context))) throw DownloadException("Could not install the voice detector. Free some storage and try again.")
+            if (!haveVad && !vad.renameTo(ModelStore.vad(context))) throw DownloadException("Could not install the voice detector. Free some storage and try again.")
             onProgress(1f)
             ok = true
         } finally {
-            // Keep the partial archive after a failure so the next try resumes; drop everything once installed.
-            if (ok) work.deleteRecursively() else File(work, "parakeet-110m").deleteRecursively()
+            // Keep partial files after a failure so the next try resumes; drop everything once installed.
+            if (ok) work.deleteRecursively() else if (model.archiveUrl != null) staged.deleteRecursively()
         }
     }
 
@@ -200,7 +221,7 @@ object ModelDownloader {
         }
     }
 
-    private fun extract(archive: File, into: File, onProgress: (Float) -> Unit) {
+    private fun extract(archive: File, into: File, files: Map<String, String>, onProgress: (Float) -> Unit) {
         val size = archive.length().coerceAtLeast(1)
         val counted = CountingStream(archive.inputStream().buffered())
         TarArchiveInputStream(BZip2CompressorInputStream(counted)).use { tar ->
@@ -209,7 +230,7 @@ object ModelDownloader {
                 if (cancelled) throw IOException("cancelled")
                 val entry = tar.nextEntry ?: break
                 val name = entry.name.substringAfterLast('/')
-                val expected = FILES[name] ?: continue
+                val expected = files[name] ?: continue
                 if (entry.isDirectory) continue
                 val out = File(into, name) // name has no separators, so it cannot leave `into`
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -217,7 +238,7 @@ object ModelDownloader {
                 if (digest.digest().hex() != expected) throw DownloadException("A model file ($name) was damaged. Tap Try again to download it fresh.")
                 found += name
             }
-            if (found.size != FILES.size) throw DownloadException("The model download was incomplete. Tap Try again.")
+            if (found.size != files.size) throw DownloadException("The model download was incomplete. Tap Try again.")
         }
     }
 

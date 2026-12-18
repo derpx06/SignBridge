@@ -60,6 +60,11 @@ class FlowSettings(context: Context) {
         get() = prefs.getBoolean("ai_polish", false)
         set(value) = prefs.edit().putBoolean("ai_polish", value).apply()
 
+    /** The on-device speech model in use (an [AsrCatalog] id). */
+    var asrModel: String
+        get() = prefs.getString("asr_model", AsrCatalog.DEFAULT).orEmpty().ifBlank { AsrCatalog.DEFAULT }
+        set(value) = prefs.edit().putString("asr_model", value).apply()
+
     /** Cloud provider id, or "" = off (default). Audio only leaves the phone when this is set AND the user consented to that provider. */
     var cloudProvider: String
         get() = prefs.getString("cloud_provider", "").orEmpty()

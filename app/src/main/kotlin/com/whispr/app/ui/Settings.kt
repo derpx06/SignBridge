@@ -67,6 +67,9 @@ import com.whispr.app.data.NotesStore
 import com.whispr.app.edit.SmartEditInstaller
 import com.whispr.app.edit.SmartEditModel
 import com.whispr.app.flow.FlowSettings
+import com.whispr.app.flow.AsrCatalog
+import com.whispr.app.flow.AsrModel
+import com.whispr.app.flow.Family
 import com.whispr.app.flow.ModelDownloader
 import com.whispr.app.flow.ModelStore
 import com.whispr.app.flow.Preflight
@@ -74,11 +77,17 @@ import com.whispr.core.cloud.CloudProviders
 import com.whispr.core.dictation.Trigger
 
 /** Starts the speech model download, or says why it cannot start (offline, no space). */
-internal fun startModelDownload(context: Context): String? = when (ModelDownloader.preflight(context)) {
+internal fun startModelDownload(context: Context, model: AsrModel = ModelStore.selected(context)): String? = when (ModelDownloader.preflight(context, model)) {
     Preflight.Offline -> context.getString(R.string.dl_offline_title) + ". " + context.getString(R.string.dl_offline_body)
     Preflight.NoSpace -> context.getString(R.string.dl_space_title) + ". " + context.getString(R.string.dl_space_body)
-    else -> { ModelDownloader.reset(); ModelDownloader.start(context); null }
+    else -> { ModelDownloader.reset(); ModelDownloader.start(context, model); null }
 }
+
+/** "25 European languages: English, German…" -> "25 European languages"; the full list is on the model's page. */
+internal fun shortLanguages(model: AsrModel) = model.languages.substringBefore(':').substringBefore(" incl.")
+
+private fun Family.mark() = when (this) { Family.NemoTransducer -> "Pk"; Family.Whisper -> "Wh"; Family.Moonshine -> "Ms" }
+private fun Family.tint() = when (this) { Family.NemoTransducer -> C.Peach; Family.Whisper -> C.Sky; Family.Moonshine -> C.Butter }
 
 /** A settings group: tinted icon tile and Bricolage title over one white card. */
 // ---------------------------------------------------------------- settings
@@ -185,7 +194,7 @@ internal fun SettingsScreen(settings: FlowSettings, snacks: Snacks, onOpen: (Str
     }
     val groupsRight: @Composable () -> Unit = {
         SettingsGroup("MODELS AND CLOUD") {
-            SetRow("Models", listOfNotNull("Parakeet 110M".takeIf { model } ?: "Parakeet 110M · not downloaded", "S1-mini".takeIf { smartInstalled }).joinToString(" · "), P.Cube, C.IrisTile, onClick = { onOpen("models") })
+            SetRow("Models", listOfNotNull(ModelStore.selected(context).name.let { if (model) it else "$it · not downloaded" }, "S1-mini".takeIf { smartInstalled }).joinToString(" · "), P.Cube, C.IrisTile, onClick = { onOpen("models") })
             SetRow(
                 "Cloud providers", if (cloud != null) "On · ${providerTitle(cloud)}" else "Off · ${CloudProviders.all.size} available", P.Cloud, C.Sky,
                 onClick = { onOpen("cloud") }, divider = false,
@@ -284,23 +293,33 @@ internal fun ModelsScreen(settings: FlowSettings, onBack: () -> Unit, onOpen: (S
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     val tick = rememberResumeTick() + refresh
-    val ready = tick >= 0 && ModelStore.ready(context)
     val smart = tick >= 0 && SmartEditModel.installed(context)
     val phase = ModelDownloader.phase
     val busy = phase == ModelDownloader.Phase.Downloading || phase == ModelDownloader.Phase.Unpacking
-    LaunchedEffect(phase) { if (phase == ModelDownloader.Phase.Done) { ModelDownloader.reset(); refresh++ } }
+    // A finished download becomes the model in use: the user asked for it.
     var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(phase) {
+        if (phase == ModelDownloader.Phase.Done) { settings.asrModel = ModelDownloader.current; ModelDownloader.reset(); refresh++ }
+        else if (phase == ModelDownloader.Phase.Failed) error = ModelDownloader.error
+    }
     SubScreen("Models", null, onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("ON THIS PHONE", style = T.Overline, color = C.Muted, modifier = Modifier.padding(horizontal = S.XS))
-            ModelRow(
-                "P1", C.Peach, "Parakeet 110M", "English · by NVIDIA",
-                if (ready) "${ModelDownloader.INSTALLED_MB} MB · installed" else "${ModelDownloader.DOWNLOAD_MB} MB download",
-                state = when { ready -> "In use"; busy -> "${(ModelDownloader.progress * 100).toInt()}%"; else -> "Get" },
-                kind = when { ready -> 0; busy -> 1; else -> 2 },
-                onAction = { if (!ready && !busy) error = startModelDownload(context) },
-                onClick = { onOpen("model") },
-            )
+            Text("SPEECH TO TEXT · ON THIS PHONE", style = T.Overline, color = C.Muted, modifier = Modifier.padding(horizontal = S.XS))
+            val inUse = ModelStore.selected(context).id
+            AsrCatalog.all.forEach { m ->
+                val have = tick >= 0 && ModelStore.installed(context, m)
+                val on = have && m.id == inUse
+                val thisBusy = busy && ModelDownloader.current == m.id
+                ModelRow(
+                    m.family.mark(), m.family.tint(), m.name, "${shortLanguages(m)} · by ${m.maker}",
+                    if (have) "${m.installedMb} MB · installed" else "${m.downloadMb} MB download · phones with ${m.needsGbRam} GB+",
+                    state = when { on -> "In use"; have -> "Use"; thisBusy -> "${(ModelDownloader.progress * 100).toInt()}%"; else -> "Get" },
+                    kind = when { on -> 0; have || thisBusy -> 1; else -> 2 },
+                    onAction = { when { have && !on -> { settings.asrModel = m.id; refresh++ }; !have && !busy -> error = startModelDownload(context, m) } },
+                    onClick = { onOpen("model:${m.id}") },
+                )
+            }
+            Text("CLEAN-UP · ON THIS PHONE", style = T.Overline, color = C.Muted, modifier = Modifier.padding(start = S.XS, end = S.XS, top = S.S))
             ModelRow(
                 "S1", C.Lime, "S1-mini clean-up", "Smart punctuation and lists · English",
                 if (smart) "357 MB · installed" else "484 MB download",
@@ -350,41 +369,43 @@ private fun ModelRow(mark: String, tint: Color, name: String, langs: String, siz
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ModelScreen(onBack: () -> Unit) {
+internal fun ModelScreen(model: AsrModel, settings: FlowSettings, onBack: () -> Unit) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
-    val ready = rememberResumeTick() + refresh >= 0 && ModelStore.ready(context)
+    val have = rememberResumeTick() + refresh >= 0 && ModelStore.installed(context, model)
+    val inUse = have && ModelStore.selected(context).id == model.id
     val phase = ModelDownloader.phase
-    val busy = phase == ModelDownloader.Phase.Downloading || phase == ModelDownloader.Phase.Unpacking
+    val busy = (phase == ModelDownloader.Phase.Downloading || phase == ModelDownloader.Phase.Unpacking) && ModelDownloader.current == model.id
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(phase) {
-        if (phase == ModelDownloader.Phase.Done) { ModelDownloader.reset(); refresh++ } else if (phase == ModelDownloader.Phase.Failed) error = ModelDownloader.error
+        if (phase == ModelDownloader.Phase.Done && ModelDownloader.current == model.id) { settings.asrModel = model.id; ModelDownloader.reset(); refresh++ }
+        else if (phase == ModelDownloader.Phase.Failed) error = ModelDownloader.error
     }
     val shown by animateFloatAsState(ModelDownloader.progress, Motion.quick(), label = "model")
 
-    SubScreen("Speech model", "Runs on this phone, works offline", onBack) {
+    SubScreen(model.name, "Runs on this phone, works offline", onBack) {
         Column(
             Modifier.fillMaxWidth().clip(Corners.Card).panel(Panel.Lite).padding(S.L + S.XS).enter(0),
             verticalArrangement = Arrangement.spacedBy(S.M),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Parakeet 110M", style = T.H1, color = C.Ink)
-                    Text("English · by NVIDIA", style = T.Body2, color = C.InkSoft)
+                    Text(model.name, style = T.H1, color = C.Ink)
+                    Text("${shortLanguages(model)} · by ${model.maker}", style = T.Body2, color = C.InkSoft)
                 }
                 Lattice(size = 64.dp, square = true, active = busy, level = 0.3f, sweep = phase == ModelDownloader.Phase.Unpacking, progress = if (busy && phase == ModelDownloader.Phase.Downloading) shown else null)
             }
-            Text(stringResource(R.string.model_blurb), style = T.Body2, color = C.InkSoft)
+            Text(model.summary, style = T.Body2, color = C.InkSoft)
             Column(Modifier.fillMaxWidth().padding(top = S.XS), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth().height(1.5.dp).background(C.Ink.copy(alpha = 0.1f)))
-                Part("Parakeet TDT 110M", "speech to text")
-                Part("Silero", "voice detection")
-                Part("Rule-based tidy-up", "built in")
-                Part("Download", "${ModelDownloader.DOWNLOAD_MB} MB, once")
-                Part("On this phone", "${ModelDownloader.INSTALLED_MB} MB · about 0.7 GB memory")
+                Part("Languages", model.languages)
+                Part("Licence", model.license)
+                Part("Download", "${model.downloadMb} MB, once")
+                Part("On this phone", "${model.installedMb} MB · about ${"%.1f".format(model.ramMb / 1000f)} GB memory while it works")
+                Part("Best on", "phones with ${model.needsGbRam} GB of memory or more")
             }
-            AnimatedContent(ready, label = "ready") { if (it) Chip("Ready · in use", C.Ink, Color.White) else Chip("Not downloaded", C.Card, C.Ink) }
+            AnimatedContent(inUse to have, label = "ready") { (use, h) -> if (use) Chip("Ready · in use", C.Ink, Color.White) else if (h) Chip("Downloaded", C.Card, C.Ink) else Chip("Not downloaded", C.Card, C.Ink) }
             if (busy) {
                 LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(Corners.Pill), color = C.Accent, trackColor = C.Card, drawStopIndicator = {}, gapSize = 0.dp)
                 Text(
@@ -397,8 +418,11 @@ internal fun ModelScreen(onBack: () -> Unit) {
         Column(Modifier.enter(2), verticalArrangement = Arrangement.spacedBy(S.S)) {
             when {
                 busy -> GhostButton("Stop download", { ModelDownloader.cancel() })
-                ready -> GhostButton(stringResource(R.string.set_delete_model), { confirm = true }, color = C.Coral)
-                else -> PrimaryButton(if (error != null) "Try again" else stringResource(R.string.model_download_cta, ModelDownloader.DOWNLOAD_MB), { error = startModelDownload(context) })
+                have -> {
+                    if (!inUse) PrimaryButton("Use this model", { settings.asrModel = model.id; refresh++ })
+                    GhostButton(stringResource(R.string.set_delete_model), { confirm = true }, color = C.Coral)
+                }
+                else -> PrimaryButton(if (error != null) "Try again" else "Download ${model.downloadMb} MB", { error = startModelDownload(context, model) })
             }
             Text(
                 "Frees its memory after 5 idle minutes. Each file is checked against a fixed checksum before it is used.",
@@ -407,8 +431,8 @@ internal fun ModelScreen(onBack: () -> Unit) {
         }
     }
     if (confirm) ConfirmDialog(
-        "Delete the speech model?", "Frees ${ModelDownloader.INSTALLED_MB} MB. Voicio cannot type until you download it again.", "Delete", onDismiss = { confirm = false },
-    ) { ModelDownloader.delete(context); refresh++ }
+        "Delete ${model.name}?", "Frees ${model.installedMb} MB. You can download it again any time.", "Delete", onDismiss = { confirm = false },
+    ) { ModelDownloader.deleteModel(context, model); refresh++ }
 }
 
 // ---------------------------------------------------------------- about

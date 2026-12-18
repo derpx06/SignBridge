@@ -1,6 +1,10 @@
 package com.whispr.app.engine
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.whispr.app.flow.AsrModel
+import com.whispr.app.flow.Family
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
@@ -18,7 +22,8 @@ import java.util.concurrent.atomic.AtomicReference
  * decoded once, and while someone is still talking the current utterance is re-decoded every
  * [PARTIAL_EVERY_MS] for live words. Decoding runs on one thread; the audio thread never blocks on it.
  */
-class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable {
+class SherpaEngine(modelDir: File, vadModel: File, model: AsrModel, threads: Int = 2) : Closeable {
+    val modelId = model.id
     private val recognizer: OfflineRecognizer
     private val vad: Vad
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "voicio-asr") }
@@ -26,20 +31,28 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
     init {
         fun file(name: String): String =
             File(modelDir, name).also { require(it.isFile) { "model file missing: $it" } }.path
-        recognizer = OfflineRecognizer(
-            config = OfflineRecognizerConfig(
-                modelConfig = OfflineModelConfig(
-                    transducer = OfflineTransducerModelConfig(
-                        encoder = file("encoder.int8.onnx"),
-                        decoder = file("decoder.int8.onnx"),
-                        joiner = file("joiner.int8.onnx"),
-                    ),
-                    tokens = file("tokens.txt"),
-                    modelType = "nemo_transducer",
-                    numThreads = threads,
+        val modelConfig = when (model.family) {
+            Family.NemoTransducer -> OfflineModelConfig(
+                transducer = OfflineTransducerModelConfig(encoder = file("encoder.int8.onnx"), decoder = file("decoder.int8.onnx"), joiner = file("joiner.int8.onnx")),
+                tokens = file("tokens.txt"), modelType = "nemo_transducer", numThreads = threads,
+            )
+            // Same fields the desktop worker sets (engine/src/lib.rs): language "" = auto-detect, never translate.
+            Family.Whisper -> OfflineModelConfig(
+                whisper = OfflineWhisperModelConfig(
+                    encoder = file("${model.whisperPrefix}-encoder.int8.onnx"), decoder = file("${model.whisperPrefix}-decoder.int8.onnx"),
+                    language = model.whisperLanguage, task = "transcribe",
                 ),
-            ),
-        )
+                tokens = file("${model.whisperPrefix}-tokens.txt"), modelType = "whisper", numThreads = threads,
+            )
+            Family.Moonshine -> OfflineModelConfig(
+                moonshine = OfflineMoonshineModelConfig(
+                    preprocessor = file("preprocess.onnx"), encoder = file("encode.int8.onnx"),
+                    uncachedDecoder = file("uncached_decode.int8.onnx"), cachedDecoder = file("cached_decode.int8.onnx"),
+                ),
+                tokens = file("tokens.txt"), numThreads = threads,
+            )
+        }
+        recognizer = OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = modelConfig))
         require(vadModel.isFile) { "VAD model missing: $vadModel" }
         vad = Vad(
             config = VadModelConfig(
@@ -49,7 +62,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
                     minSilenceDuration = 0.8f, // fewer mid-sentence cuts than 0.5 s
                     minSpeechDuration = 0.12f, // one-word replies must survive
                     windowSize = VAD_WINDOW,
-                    maxSpeechDuration = 30f,
+                    maxSpeechDuration = if (model.family == Family.Whisper) 28f else 30f, // Whisper reads at most 30 s, and 0.5 s of padding is added
                 ),
                 sampleRate = SAMPLE_RATE,
                 numThreads = 1,

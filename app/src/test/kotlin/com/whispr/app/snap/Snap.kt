@@ -57,7 +57,7 @@ internal fun setAccessibility(on: Boolean) {
 
 internal fun installFakeModel() {
     val asr = ModelStore.asr(app).apply { mkdirs() }
-    listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt").forEach { java.io.RandomAccessFile(File(asr, it), "rw").use { f -> f.setLength(11_000_000) } }
+    ModelStore.selected(app).files.forEach { spec -> java.io.RandomAccessFile(File(asr, spec.name), "rw").use { f -> f.setLength(spec.size) } } // sparse files at the real sizes
     java.io.RandomAccessFile(ModelStore.vad(app), "rw").use { it.setLength(200_000) }
 }
 

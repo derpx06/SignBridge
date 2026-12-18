@@ -1,13 +1,17 @@
-import { activeCloud, originFor, originsFor, initialSession, reduce, runPipeline, siteRule, type ErrorKind, type Settings, type Snapshot, type ToBackground, type ToContent, type ToOffscreen, emptyModel } from "@voicio/core";
+import { activeCloud, originFor, originsFor, initialSession, pipelineOptionsFrom, reduce, runPipeline, siteRule, type ErrorKind, type Settings, type Snapshot, type ToBackground, type ToContent, type ToOffscreen, emptyModel } from "@voicio/core";
 import contentScript from "../content/index?script";
 import { getCloud, getSettings, patchSettings, rememberHost, onSettings } from "../shared/storage";
 import { restrictedPage, type InsertResult } from "../shared/page";
 import { DEFAULT_ID, byId, totalBytes } from "../shared/models";
+import { rememberDictation } from "../shared/history";
+import type { KeyMsg } from "../shared/keys";
 
 /* ---------- state ---------- */
 let settings: Settings;
 let snap: Snapshot = { rec: "ready", partial: [], final: "", secs: 0, model: emptyModel(), models: {}, activeModel: DEFAULT_ID, mic: "unknown", into: "popup", wordCount: 0 };
-let target: { tabId: number; frameId: number; host: string } | null = null;
+/** `frameId` draws the pill (the top frame, always visible); `insertFrame` is the frame that holds the focused field. */
+let target: { tabId: number; frameId: number; insertFrame: number; host: string } | null = null;
+let procTimer: ReturnType<typeof setTimeout> | undefined;
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
 let offscreenReady: Promise<void> | null = null;
 // Let content scripts read the state directly: the on-page bar must not depend on a message arriving at the right moment.
@@ -28,6 +32,15 @@ const ready = (async () => {
   settings = await getSettings();
   const saved = (await chrome.storage.local.get("activeModel")).activeModel as string | undefined;
   snap = { ...snap, activeModel: byId(saved ?? DEFAULT_ID).id };
+  // MV3 may stop this worker mid-dictation (cloud-only recording sends no messages for a while). The offscreen document keeps
+  // recording, so pick the session back up; without the document there is nothing to resume and the stale state is dropped.
+  const prev = ((await chrome.storage.session.get("snap").catch(() => ({ snap: undefined }))).snap as Snapshot | undefined);
+  if (prev && (prev.rec === "listening" || prev.rec === "processing") && (await chrome.offscreen.hasDocument().catch(() => false))) {
+    snap = { ...snap, ...prev, models: snap.models, model: snap.model, activeModel: snap.activeModel };
+    if (prev.target && prev.into === "page") target = { ...prev.target, insertFrame: 0, host: prev.host ?? "" };
+    if (prev.rec === "processing") procTimer = setTimeout(() => { if (snap.rec === "processing") { void toOffscreen({ target: "offscreen", t: "cancel" }); fail("engine", "recognition took too long"); } }, 60000);
+    diag("resumed a dictation after the service worker restarted", { rec: prev.rec });
+  }
 })();
 onSettings((s) => { settings = s; void syncMenu(); });
 
@@ -117,8 +130,9 @@ async function findTarget(tabId: number): Promise<typeof target> {
       await chrome.scripting.executeScript({ target: { tabId, frameIds: [hit.frameId] }, files: [contentScript] }).catch(() => {});
       await waitForContent(tabId, hit.frameId);
     }
-    if (hit) return { tabId, frameId: hit.frameId, host: hostOf(tab.url) || (hit.result?.host ?? "") };
-    return { tabId, frameId: 0, host: hostOf(tab.url) };
+    // The pill always lives in the top frame (a small editable iframe would clip it); the text goes into the frame with the field.
+    if (hit) return { tabId, frameId: 0, insertFrame: hit.frameId, host: hostOf(tab.url) || (hit.result?.host ?? "") };
+    return { tabId, frameId: 0, insertFrame: 0, host: hostOf(tab.url) };
   } catch (e) {
     console.warn("voicio: cannot reach the page", e);
     reachError = String((e as Error)?.message ?? e).replace(/^Error:\s*/, "").slice(0, 160);
@@ -147,7 +161,6 @@ async function askForSite(tabId: number, url: string) {
 }
 
 let pillAcked = false;
-let procTimer: ReturnType<typeof setTimeout> | undefined;
 async function start(from: string, tabId?: number) {
   await ready;
   const t0 = Date.now();
@@ -198,6 +211,8 @@ async function start(from: string, tabId?: number) {
   apply({ type: "start", cloudOnly: !!cloudOnly });
   broadcast();
   pillAcked = false;
+  // Started by Chrome's command before the page had a script: tell it the key is down, so a hold ends on release.
+  if (from === "shortcut" && target) void chrome.tabs.sendMessage(target.tabId, { t: "held", at: t0 } satisfies KeyMsg, { frameId: 0 }).catch(() => {});
   if (into === "page") {
     // If the page never confirms it drew the pill (blocked, odd frame, strict site), show the live text in the toolbar popup instead.
     // First look again: a heavy page can take a moment to start the script. Only then give up and use the popup.
@@ -254,6 +269,7 @@ function fail(kind: ErrorKind, detail?: string) {
 }
 
 function finishOk() {
+  void rememberDictation(settings, snap.final, target?.host ?? snap.host ?? "");
   apply({ type: "inserted" });
   snap = { ...snap, phase: undefined };
   broadcast();
@@ -264,7 +280,7 @@ async function onFinal(text: string, cloud?: boolean, cloudError?: Snapshot["clo
   await ready;
   clearTimeout(procTimer);
   apply({ type: "final", text: "" });
-  const r = runPipeline(text, { dictionary: settings.dictionary, commands: settings.commands });
+  const r = runPipeline(text, pipelineOptionsFrom(settings));
   snap = { ...snap, final: r.text, cloud: cloud === true, cloudError, wordCount: r.text.split(/\s+/).filter(Boolean).length, phase: "typing" };
   broadcast();
   if (!r.text && !r.pressEnter) return fail("no-speech");
@@ -272,7 +288,7 @@ async function onFinal(text: string, cloud?: boolean, cloudError?: Snapshot["clo
   if (snap.into === "page" && target) {
     const msg: ToContent = { t: "insert", text: r.text, mode: settings.insertAs, pressEnter: r.pressEnter };
     try {
-      await chrome.tabs.sendMessage(target.tabId, msg, { frameId: target.frameId });
+      await chrome.tabs.sendMessage(target.tabId, msg, { frameId: target.insertFrame });
       // the content script answers with {t:'inserted'}
     } catch {
       fail("output-blocked");
@@ -301,8 +317,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 chrome.commands.onCommand.addListener((name, tab) => {
   if (name !== "toggle-dictation") return;
-  // Chrome swallows the key press that triggers a command, so hold-to-talk is: the command starts, the page sees the release.
-  void handle({ t: "cmd", cmd: "toggle", from: "shortcut" }, tab?.id);
+  // Chrome swallows the key press that triggers a command, so hold-to-talk is: the command is the press, the page sees the release.
+  // A page that already runs the content script owns the hold / toggle / hold-or-tap rules (the same Trigger as the desktop app).
+  const id = tab?.id;
+  const press = id ? chrome.tabs.sendMessage(id, { t: "press", at: Date.now() } satisfies KeyMsg, { frameId: 0 }).then(() => true, () => false) : Promise.resolve(false);
+  void press.then((owned) => { if (!owned) void handle({ t: "cmd", cmd: "toggle", from: "shortcut" }, id); });
 });
 chrome.runtime.onStartup.addListener(() => void checkModels().catch(() => {}));
 
@@ -360,6 +379,10 @@ async function handle(m: ToBackground, senderTab?: number): Promise<unknown> {
     case "inserted": {
       if (snap.rec !== "processing") return; // a popup "Insert into page" is not part of a dictation
       diag("insert into page", { ok: m.ok, reason: m.reason });
+      if (!m.ok && m.reason === "copied") { // the words went to the clipboard (the field changed, or the page blocked typing): not a failure
+        void rememberDictation(settings, snap.final, target?.host ?? "");
+        apply({ type: "inserted" }); snap = { ...snap, phase: undefined }; apply({ type: "reset" }); return broadcast();
+      }
       if (!m.ok) return fail("output-blocked");
       if (target) void rememberHost(target.host);
       return finishOk();
@@ -397,9 +420,9 @@ async function handle(m: ToBackground, senderTab?: number): Promise<unknown> {
       const found = await findTarget(tab.id);
       if (!found) { diag("insert: page not reached", { why: reachError }); return { ok: false, reason: "unreachable", detail: reachError } satisfies InsertResult; }
       try {
-        const res = (await chrome.tabs.sendMessage(found.tabId, { t: "insert", text: snap.final, mode: settings.insertAs, pressEnter: false } satisfies ToContent, { frameId: found.frameId })) as { ok?: boolean; reason?: string } | undefined;
+        const res = (await chrome.tabs.sendMessage(found.tabId, { t: "insert", text: snap.final, mode: settings.insertAs, pressEnter: false } satisfies ToContent, { frameId: found.insertFrame })) as { ok?: boolean; reason?: string } | undefined;
         diag("insert from popup", { ok: res?.ok === true, reason: res?.reason });
-        return (res?.ok === true ? { ok: true } : { ok: false, reason: res?.reason === "blocked" ? "blocked" : "no-field" }) satisfies InsertResult; // the page says whether the text really went in
+        return (res?.ok === true ? { ok: true } : { ok: false, reason: res?.reason === "blocked" || res?.reason === "copied" ? "blocked" : "no-field" }) satisfies InsertResult; // the page says whether the text really went in
       } catch { return { ok: false, reason: "unreachable", detail: "the page did not answer" } satisfies InsertResult; }
     }
     case "open": {

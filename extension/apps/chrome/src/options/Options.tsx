@@ -1,19 +1,23 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { COMMAND_PHRASES, type CommandId, type Settings, type Snapshot, runPipeline } from "@voicio/core";
+import { COMMAND_PHRASES, type CommandId, type Settings, type Snapshot, pipelineOptionsFrom, runPipeline } from "@voicio/core";
 import { Button, Card, Chip, Icon, IconButton, Keycaps, Logo, Segmented, Switch, type IconName } from "@voicio/ui";
 import { send, useEverywhere, useSettings, useShortcut, useSnapshot } from "../shared/hooks";
 import { CATALOG, DEFAULT_ID, byId, formatBytes, infoOf, subtitleOf, totalBytes } from "../shared/models";
 import { CloudCard } from "./CloudCard";
+import { HistorySection, PillSection, StyleSection } from "./Sections";
+import { comboLabel, parseCombo } from "../content/trigger";
 import { ErrorNotice, MicPicker, MicStage, ModelPanel, Transcript, TranscriptActions, StatusChip } from "../shared/widgets";
 
-type Section = "welcome" | "dictate" | "general" | "sites" | "words" | "appearance" | "model" | "cloud" | "privacy" | "about";
+type Section = "welcome" | "general" | "dictate" | "style" | "pill" | "history" | "sites" | "words" | "model" | "cloud" | "privacy" | "about";
 const NAV: { id: Section; label: string; icon: IconName; tint: string }[] = [
-  { id: "dictate", label: "Dictate", icon: "mic", tint: "#FFD8C2" }, { id: "general", label: "General", icon: "settings", tint: "#E8E2D6" },
-  { id: "sites", label: "Sites", icon: "globe", tint: "#D9ECFF" }, { id: "words", label: "Words & commands", icon: "book", tint: "#E6F7C4" },
-  { id: "appearance", label: "Appearance", icon: "sun", tint: "#FFE7A8" }, { id: "model", label: "Speech models", icon: "cpu", tint: "#FFC9B0" },
+  { id: "general", label: "General", icon: "settings", tint: "#E8E2D6" }, { id: "dictate", label: "Dictate", icon: "mic", tint: "#FFD8C2" },
+  { id: "style", label: "Writing style", icon: "type", tint: "#E6F7C4" }, { id: "pill", label: "Pill", icon: "wand", tint: "#FFE7A8" },
+  { id: "history", label: "History", icon: "history", tint: "#EFE9DD" }, { id: "sites", label: "Sites", icon: "globe", tint: "#D9ECFF" },
+  { id: "words", label: "Words & commands", icon: "book", tint: "#E6F7C4" }, { id: "model", label: "Models", icon: "cpu", tint: "#FFC9B0" },
   { id: "cloud", label: "Cloud", icon: "cloud", tint: "#C9E2FF" }, { id: "privacy", label: "Privacy", icon: "shield", tint: "#D8F2C2" },
   { id: "about", label: "About", icon: "info", tint: "#EFE9DD" },
 ];
+const fromHash = (h: string): Section => (h === "appearance" ? "pill" : h) as Section;
 /** Swatch per model, the same colours as the desktop pack cards. */
 const SWATCH: Record<string, string> = { "moonshine-tiny": "#C5F07A", "moonshine-base": "#FFB38A" };
 const VERSION = chrome.runtime.getManifest().version;
@@ -22,10 +26,10 @@ export function Options() {
   const snap = useSnapshot();
   const [settings, set] = useSettings();
   const keys = useShortcut();
-  const initial = location.hash.slice(1) as Section;
-  const [section, setSection] = useState<Section>(initial === "welcome" || NAV.some((n) => n.id === initial) ? initial : "dictate");
+  const initial = fromHash(location.hash.slice(1));
+  const [section, setSection] = useState<Section>(initial === "welcome" || NAV.some((n) => n.id === initial) ? initial : "general");
   useEffect(() => {
-    const fn = () => { const h = location.hash.slice(1) as Section; if (h === "welcome" || NAV.some((n) => n.id === h)) setSection(h); };
+    const fn = () => { const h = fromHash(location.hash.slice(1)); if (h === "welcome" || NAV.some((n) => n.id === h)) setSection(h); };
     window.addEventListener("hashchange", fn);
     return () => window.removeEventListener("hashchange", fn);
   }, []);
@@ -56,7 +60,9 @@ export function Options() {
           {section === "general" && <General settings={settings} set={set} keys={keys} />}
           {section === "sites" && <Sites settings={settings} set={set} />}
           {section === "words" && <Words settings={settings} set={set} />}
-          {section === "appearance" && <Appearance settings={settings} set={set} />}
+          {section === "style" && <><H title="Writing style" sub="How your words are cleaned up before they are typed." /><StyleSection settings={settings} set={set} /></>}
+          {section === "pill" && <><H title="Pill" sub="The capsule that shows your voice and words while you dictate." /><PillSection settings={settings} set={set} /></>}
+          {section === "history" && <><H title="History" sub="Your recent dictations, kept only if you choose to." /><HistorySection settings={settings} set={set} /></>}
           {section === "model" && <Model snap={snap} go={(x) => { setSection(x); history.replaceState(null, "", `#${x}`); }} />}
           {section === "cloud" && <><H title="Cloud" sub="Optional. Use your own speech provider account; on-device stays the default." /><CloudCard /></>}
           {section === "privacy" && <Privacy />}
@@ -166,6 +172,36 @@ function DictateSection({ snap, keys, settings, set }: P & { snap: Snapshot; key
   );
 }
 
+const MODE_HINT: Record<Settings["mode"], string> = {
+  hold: "Listens only while the key is held. A press under a quarter of a second is ignored.",
+  toggle: "Press once to start, press again to finish.",
+  "hold-or-tap": "Hold to talk, or tap once to keep listening and tap again to finish.",
+};
+/** Click Record, press the key (or combination) you want. Esc cancels. */
+function KeyField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [rec, setRec] = useState(false);
+  useEffect(() => {
+    if (!rec) return;
+    const fn = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === "Escape") return setRec(false);
+      if (["Alt", "Shift", "Control", "Meta"].includes(e.key)) return;
+      const name = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : e.key === " " ? "Space" : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+      onChange([e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta", name].filter(Boolean).join("+")); setRec(false);
+    };
+    window.addEventListener("keydown", fn, true);
+    return () => window.removeEventListener("keydown", fn, true);
+  }, [rec, onChange]);
+  const c = value ? parseCombo(value) : null;
+  return (
+    <div className="p-row" style={{ gap: 8 }}>
+      {c ? <Keycaps keys={comboLabel(c).split("+")} /> : <span className="p-hint">None</span>}
+      <Button onClick={() => setRec(!rec)} aria-live="polite">{rec ? "Press a key… (Esc cancels)" : "Record"}</Button>
+      {value && <IconButton icon="x" label="Clear the in-page key" onClick={() => onChange("")} />}
+    </div>
+  );
+}
+
 function General({ settings, set, keys }: P & { keys: string[] }) {
   const [everywhere, setEverywhere] = useEverywhere();
   return (
@@ -175,8 +211,14 @@ function General({ settings, set, keys }: P & { keys: string[] }) {
       <Row label="Shortcut" hint="Chrome owns extension shortcuts, so you change it there.">
         <div className="p-row" style={{ gap: 12 }}><Keycaps keys={keys} /><Button icon="ext" onClick={() => void send({ t: "open", page: "shortcuts" })}>Change</Button></div>
       </Row>
-      <Row label="Mode" hint={settings.mode === "toggle" ? "Press once to start, again to finish." : "Hold the shortcut while you speak. Works while a text field is focused."}>
-        <Segmented label="Mode" value={settings.mode} onChange={(mode) => set({ mode })} options={[{ value: "toggle", label: "Tap to toggle" }, { value: "hold", label: "Hold to talk" }]} />
+      <Row label="Shortcut mode" hint={MODE_HINT[settings.mode]}>
+        <Segmented label="Shortcut mode" value={settings.mode} onChange={(mode) => set({ mode })} options={[{ value: "hold", label: "Hold to talk" }, { value: "toggle", label: "Tap to toggle" }, { value: "hold-or-tap", label: "Hold or tap" }]} />
+      </Row>
+      <Row label="In-page key" hint="Optional. A key that works on pages where Voicio is allowed, with true hold-to-talk. Leave empty to use only the shortcut above.">
+        <KeyField value={settings.holdKey} onChange={(holdKey) => set({ holdKey })} />
+      </Row>
+      <Row label="Appearance" hint="Colours of Voicio's own pages and cards.">
+        <Segmented label="Appearance" value={settings.theme} onChange={(theme) => set({ theme })} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       </Row>
       <Row label="Insert as" hint={settings.insertAs === "type" ? "Types at the caret. Works in almost every field." : "Sends one paste. Better for editors that handle paste themselves."}>
         <Segmented label="Insert as" value={settings.insertAs} onChange={(insertAs) => set({ insertAs })} options={[{ value: "type", label: "Typing" }, { value: "paste", label: "Paste" }]} />
@@ -231,7 +273,7 @@ const CMD_INFO: Record<CommandId, [IconName, string]> = {
 function Words({ settings, set }: P) {
   const [when, setWhen] = useState(""); const [write, setWrite] = useState("");
   const add = () => { if (when.trim() && write.trim()) { set({ dictionary: [...settings.dictionary, { when: when.trim(), write: write.trim() }] }); setWhen(""); setWrite(""); } };
-  const preview = runPipeline("tell jason to run kube control and press enter", { dictionary: settings.dictionary, commands: settings.commands }).text;
+  const preview = runPipeline("tell jason to run kube control and press enter", pipelineOptionsFrom(settings)).text;
   return (
     <>
       <H title="Words & commands" sub="Fix names the recogniser gets wrong and choose which spoken commands work." />
@@ -259,30 +301,6 @@ function Words({ settings, set }: P) {
           </div>))}
       </Card>
       <p className="p-hint" style={{ marginTop: 8 }}>Say “literally” first to type the words instead — “literally new line”.</p>
-    </>
-  );
-}
-
-function Appearance({ settings, set }: P) {
-  const themes: { v: Settings["theme"]; label: string; icon: IconName }[] = [{ v: "system", label: "System", icon: "monitor" }, { v: "light", label: "Light", icon: "sun" }, { v: "dark", label: "Dark", icon: "moon" }];
-  const pos: { v: Settings["pillPos"]; label: string }[] = [{ v: "dock", label: "Bottom centre" }, { v: "above-left", label: "Above left" }, { v: "above-right", label: "Above right" }, { v: "below-left", label: "Below left" }, { v: "below-right", label: "Below right" }];
-  return (
-    <>
-      <H title="Appearance" />
-      <p className="p-sec">Theme</p>
-      <div role="radiogroup" aria-label="Theme" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 24 }}>
-        {themes.map((t) => (
-          <button key={t.v} role="radio" aria-checked={settings.theme === t.v} onClick={() => set({ theme: t.v })} style={{ background: "var(--surf)", borderRadius: 20, padding: 18, border: 0, boxShadow: settings.theme === t.v ? "inset 0 0 0 2px var(--ink)" : "0 18px 40px rgba(60,40,10,.05)", display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-            <Icon name={t.icon} size={22} /><span className="p-label">{t.label}</span></button>))}
-      </div>
-      <p className="p-sec">Pill position</p>
-      <div role="radiogroup" aria-label="Pill position" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12 }}>
-        {pos.map((p) => (
-          <button key={p.v} role="radio" aria-checked={settings.pillPos === p.v} onClick={() => set({ pillPos: p.v })} style={{ background: "var(--surf)", borderRadius: 20, padding: 14, border: 0, boxShadow: settings.pillPos === p.v ? "inset 0 0 0 2px var(--ink)" : "0 18px 40px rgba(60,40,10,.05)", textAlign: "left" }}>
-            <div style={{ position: "relative", height: 54, background: "var(--surf2)", borderRadius: 12, marginBottom: 8 }}>
-              <i style={{ position: "absolute", width: 40, height: 10, borderRadius: 8, background: "var(--ink)", [p.v.startsWith("above") ? "top" : "bottom"]: -5, [p.v.endsWith("left") ? "left" : "right"]: 8 }} /></div>
-            <span className="p-label">{p.label}</span></button>))}
-      </div>
     </>
   );
 }
@@ -319,6 +337,7 @@ function Model({ snap, go }: { snap: Snapshot; go: (s: Section) => void }) {
                     {state === "failed" && <Chip kind="err">Failed</Chip>}
                   </div>
                   <div className="p-hint" style={{ marginTop: 2, fontSize: 13.5 }}>{subtitleOf(m)}</div>
+                  <div className="p-hint" style={{ marginTop: 4, color: installed ? "var(--ok-tx)" : state === "failed" ? "var(--err)" : "var(--tx3)" }} role="status">{installed ? `Installed · ${formatBytes(totalBytes(m))} on this computer · works offline` : state === "downloading" ? "Downloading…" : state === "paused" ? "Paused" : state === "failed" ? "Download failed" : "Not downloaded"}</div>
                   <div className="p-hint" style={{ marginTop: 6, color: "var(--tx2)" }}>{infoOf(m).tagline}</div>
                   <div className="p-row" style={{ gap: 6, marginTop: 10, flexWrap: "wrap" }}>
                     <Chip kind="line">{formatBytes(totalBytes(m))} download</Chip>
@@ -332,7 +351,8 @@ function Model({ snap, go }: { snap: Snapshot; go: (s: Section) => void }) {
                 <div className="p-row" style={{ gap: 6, flex: "none" }}>
                   {installed && !active && <Button kind="primary" onClick={() => op("use", m.id)}>Use</Button>}
                   {installed && <Button icon="gauge" loading={running === m.id} disabled={!!running} onClick={() => { setRunning(m.id); void send({ t: "model", op: "bench", id: m.id }); }}>Test speed</Button>}
-                  {installed && <IconButton icon="trash" label={`Remove ${m.name}`} destructive onClick={() => op("remove", m.id)} />}
+                  {installed && <Button icon="retry" onClick={() => { void op("remove", m.id).then(() => op("install", m.id)); }}>Re-download</Button>}
+                  {installed && <IconButton icon="trash" label={`Delete ${m.name} from this browser`} destructive onClick={() => op("remove", m.id)} />}
                   {(state === "missing" || state === "failed" || state === "unknown") && <Button kind={active ? "primary" : "secondary"} icon="download" disabled={anyDownloading} onClick={() => op("install", m.id)}>{state === "failed" ? "Retry" : "Download"}</Button>}
                 </div>
               </div>
@@ -362,7 +382,7 @@ function Privacy() {
           <div>
             <h2 className="p-h2">On-device by default</h2>
             <p style={{ margin: "6px 0 14px", color: "var(--tx2)" }}>Your voice is turned into text by a model running inside Chrome on this computer, and typed into the page you're on. Audio goes to a cloud provider only if you add your own key under Cloud and turn it on.</p>
-            {["No analytics or tracking", "No account needed", "Works with Wi-Fi off", "Password fields always skipped"].map((t) => <div key={t} className="p-row" style={{ gap: 8, minHeight: 26 }}><span style={{ color: "var(--ok-tx)", display: "flex" }}><Icon name="check" size={14} stroke={2.6} /></span>{t}</div>)}
+            {["No analytics or tracking", "No account needed", "Works with Wi-Fi off", "Password fields always skipped", "History is off unless you turn it on"].map((t) => <div key={t} className="p-row" style={{ gap: 8, minHeight: 26 }}><span style={{ color: "var(--ok-tx)", display: "flex" }}><Icon name="check" size={14} stroke={2.6} /></span>{t}</div>)}
           </div>
         </div>
       </Card>

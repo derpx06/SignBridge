@@ -26,3 +26,5 @@ Voicio tells you what is wrong and gives a button to fix it (on the pill, in the
 - **No sound from your microphone**: the input is muted or is the wrong one. Pick another in Settings -> Dictate -> Microphone and press Test microphone.
 - **Microphone is busy / disconnected / no microphone found**: close the other app, reconnect the device, or choose another input.
 Automatic gain control is switched off on purpose (on Linux Chrome can drive the system input volume down with it); quiet microphones are lifted to a usable level before recognition.
+
+See `CHANGELOG.md`. Screenshots (headless, no window): `VOICIO_E2E=1 VOICIO_OUT=dist-e2e pnpm --filter @voicio/chrome exec vite build && VOICIO_OUT=dist-e2e node apps/chrome/e2e/pillshots.mjs OUT` (pill states and themes) and `e2e/pagesshots.mjs` (popup, options, welcome).

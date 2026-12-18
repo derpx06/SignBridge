@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { liveModelFor } from "./cloud";
-import { CLOUD, CLOUD_EXCLUDED, CloudError, LiveState, activeCloud, classifyLive, originsFor, resampleFrom16k, startLiveCloud, azureHost, cloudById, cloudHosts, encodeWav, loadCloud, mapStatus, originFor, retryAfterMs, splitAudio, testKey, tidy, timeoutFor, transcribeCloud, transcriptOnly } from "./index";
+import { CLOUD, CLOUD_ERROR_TEXT, cloudErrorText, CLOUD_EXCLUDED, CloudError, LiveState, activeCloud, classifyLive, originsFor, resampleFrom16k, startLiveCloud, azureHost, cloudById, cloudHosts, encodeWav, loadCloud, mapStatus, originFor, retryAfterMs, splitAudio, testKey, tidy, timeoutFor, transcribeCloud, transcriptOnly } from "./index";
 import contract from "../../../../providers/tests/contract.json";
 
 const pcm = Float32Array.from({ length: 1600 }, (_, i) => Math.sin(i / 10) * 0.5);
@@ -317,5 +317,19 @@ describe("live streaming (same rules as desktop and Android)", () => {
     await expect(a.finish()).rejects.toMatchObject({ kind: "cancelled" });
     const bad = startLiveCloud(cloudById("assemblyai")!, "SECRET", { fetchFn: async () => new Response('{"error":"Invalid API key"}', { status: 401 }) });
     await expect(bad.finish()).rejects.toMatchObject({ kind: "auth" });
+  });
+});
+
+describe("cloud error wording matches the desktop app (engine/crates/app/src/cloud/mod.rs)", () => {
+  it("uses the desktop texts", () => {
+    expect(CLOUD_ERROR_TEXT.auth).toBe("The provider rejected this API key.");
+    expect(CLOUD_ERROR_TEXT.network).toBe("Could not reach the provider (offline or timed out).");
+    expect(cloudErrorText("server", 503)).toBe("The provider is having problems (HTTP 503).");
+    expect(cloudErrorText("rate")).toBe("Rate limited by the provider; try again shortly.");
+  });
+  it("never counts cloud as active without consent", () => {
+    const c = loadCloud({ provider: "openai", keys: { openai: "k" }, mode: "always", consented: [] });
+    expect(activeCloud(c)).toBeUndefined();
+    expect(activeCloud({ ...c, consented: ["openai"] })).toBeDefined();
   });
 });

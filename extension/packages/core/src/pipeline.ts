@@ -1,5 +1,11 @@
-// Text pipeline: ASR final -> dictionary -> voice commands -> filler removal -> tidy.
+// Text pipeline: ASR final -> dictionary -> layout commands -> the rules-only cleanup of the desktop engine (text/):
+// spoken punctuation and corrections, numbers, fillers, grammar, tone, lists, email, custom instructions.
 // Pure and synchronous so it runs in the offscreen document, the popup preview and tests.
+
+import type { Settings } from "./settings";
+import { BREAK_LINE, BREAK_PARA, cleanDictation } from "./text/cleanup";
+import { defaultStyle, type CleanupStyle, type Styling } from "./text/style";
+import { sanitizeInstructions } from "./text/instructions";
 
 export interface DictionaryEntry {
   when: string; // what the recogniser hears, e.g. "kube control"
@@ -21,6 +27,13 @@ export interface PipelineOptions {
   commands?: Partial<Record<CommandId, boolean>>; // default: all on
   removeFillers?: boolean; // default true
   finalPunctuation?: boolean; // add "." to a plain sentence, default true
+  tone?: Styling; // default "semi-formal" (the desktop default)
+  /** Obey spoken style commands ("as a list", "make it formal", "email mode") and write spoken punctuation, corrections and numbers out. Default true. */
+  spokenCommands?: boolean;
+  /** The user's free-text writing instructions (British spelling, sign-off, product names...), at most 500 characters. */
+  customInstructions?: string;
+  alwaysLists?: boolean; // lay every dictation out as a list when it has the shape of one
+  alwaysEmail?: boolean; // lay every dictation out as an email (greeting, body, sign-off) when it has the shape of one
 }
 
 export interface PipelineResult {
@@ -29,8 +42,6 @@ export interface PipelineResult {
   stop: boolean; // "stop listening" was said
 }
 
-const FILLERS = new Set(["um", "umm", "uh", "uhh", "uhm", "er", "erm", "hmm"]);
-const BREAK = "\u0000"; // internal marker for a line break; never in user text
 
 const bare = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "");
 
@@ -86,11 +97,11 @@ export function runPipeline(raw: string, options: PipelineOptions = {}): Pipelin
       continue;
     }
     i += COMMAND_PHRASES[hit].length;
-    if (hit === "newLine") out.push(BREAK);
-    else if (hit === "newParagraph") out.push(BREAK, BREAK);
+    if (hit === "newLine") out.push(BREAK_LINE);
+    else if (hit === "newParagraph") out.push(BREAK_PARA);
     else if (hit === "scratchThat") {
       // drop the words back to the previous break or sentence end
-      while (out.length && out[out.length - 1] !== BREAK && !/[.!?]$/.test(out[out.length - 1] as string)) out.pop();
+      while (out.length && out[out.length - 1] !== BREAK_LINE && out[out.length - 1] !== BREAK_PARA && !/[.!?]$/.test(out[out.length - 1] as string)) out.pop();
     } else if (hit === "pressEnter") pressEnter = true;
     else if (hit === "stopListening") {
       stop = true;
@@ -98,28 +109,31 @@ export function runPipeline(raw: string, options: PipelineOptions = {}): Pipelin
     }
   }
 
-  let kept = out;
-  if (options.removeFillers !== false) kept = out.filter((w) => w === BREAK || !FILLERS.has(bare(w)));
-
-  return { text: tidy(kept, options.finalPunctuation !== false), pressEnter, stop };
+  const style: CleanupStyle = {
+    ...defaultStyle(),
+    styling: options.tone ?? "semi-formal",
+    structure: options.alwaysLists ? "lists" : "auto",
+    context: options.alwaysEmail ? "email" : "general",
+    ignoreVoice: options.spokenCommands === false,
+    instructions: sanitizeInstructions(options.customInstructions ?? ""),
+    spokenBreaks: false, // layout commands were turned into markers above, honouring the per-command switches
+    // a short fragment ("yes", a search term) keeps no full stop, as before
+    finalMinWords: 3,
+    finalMark: options.finalPunctuation !== false,
+    removeFillers: options.removeFillers !== false,
+  };
+  return { text: cleanDictation(out.join(" "), style).replace(/^\n+|\s+$/g, ""), pressEnter, stop };
 }
 
-function tidy(parts: string[], finalPunctuation: boolean): string {
-  let text = "";
-  for (const p of parts) {
-    if (p === BREAK) text = text.replace(/ +$/, "") + "\n";
-    else text += (text === "" || text.endsWith("\n") ? "" : " ") + p;
-  }
-  text = text
-    .replace(/ +([,.!?;:])/g, "$1")
-    .replace(/\bi\b(?=$|[\s',.!?])/g, "I")
-    .replace(/(^|[.!?]\s+|\n)(\p{Ll})/gu, (_, a: string, b: string) => a + b.toUpperCase());
-  if (finalPunctuation) {
-    const lines = text.split("\n");
-    const last = lines.length - 1;
-    const words = (lines[last] ?? "").trim().split(/\s+/).filter(Boolean).length;
-    if (words >= 3 && !/[.!?:;,]$/.test(lines[last] as string)) lines[last] += ".";
-    text = lines.join("\n");
-  }
-  return text.trim() === "" ? "" : text;
+/** The pipeline options a user's settings call for. */
+export function pipelineOptionsFrom(s: Settings): PipelineOptions {
+  return {
+    dictionary: s.dictionary,
+    commands: s.commands,
+    tone: s.tone,
+    spokenCommands: s.spokenCommands,
+    customInstructions: s.instructions,
+    alwaysLists: s.alwaysLists,
+    alwaysEmail: s.alwaysEmail,
+  };
 }

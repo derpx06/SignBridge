@@ -44,3 +44,9 @@ select.p-input{padding-right:8px}
 .cloud-row:hover{background:var(--surf2)!important}
 @media (max-width:760px){.cloud-detail{padding-left:16px!important}}
 .cloud-detail .v-btn.secondary{background:var(--surf)}
+
+/* the accent hue slider (Options -> Pill) */
+input.hue{-webkit-appearance:none;appearance:none;width:100%;height:12px;border-radius:6px;background:linear-gradient(90deg,hsl(0 85% 58%),hsl(60 85% 58%),hsl(120 85% 58%),hsl(180 85% 58%),hsl(240 85% 58%),hsl(300 85% 58%),hsl(360 85% 58%));margin:0}
+input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--sw,#ff7a45);border:3px solid var(--surf);box-shadow:0 1px 5px rgba(0,0,0,.45)}
+input.hue::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--sw,#ff7a45);border:3px solid var(--surf)}
+input.hue:focus-visible{outline:2px solid var(--focus);outline-offset:4px}

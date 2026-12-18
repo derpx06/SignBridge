@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { ICONS, type IconName } from "./icons";
 import { markSvg } from "./mark";
 export { markSvg };
+export { comb, hexPath } from "./mark";
 
 export { Lattice, type LatticeMode } from "./lattice";
 export { ICONS };

@@ -7,7 +7,7 @@
   "main": "src/index.tsx",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "echo ui: no tests"
+    "test": "vitest run --passWithNoTests"
   },
   "peerDependencies": {
     "react": "^19.0.0"
@@ -19,6 +19,8 @@
   "exports": {
     ".": "./src/index.tsx",
     "./tokens.css": "./src/tokens.css",
-    "./components.css": "./src/components.css"
+    "./components.css": "./src/components.css",
+    "./pill.css": "./src/pill/pill.css",
+    "./pill": "./src/pill/index.ts"
   }
 }

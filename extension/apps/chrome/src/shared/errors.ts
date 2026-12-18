@@ -24,7 +24,9 @@ export function errorCopy(kind: ErrorKind | undefined, detail?: string, device?:
     case "mic-lost": return { title: "Microphone disconnected", body: "Reconnect it, or choose another microphone.", actions: ["choose-mic", "retry"] };
     case "output-blocked": return { title: "Couldn't insert the text", body: "This page blocked it. Your words are in the Voicio popup.", actions: ["retry"] };
     case "no-field": return { title: "Click a text field first", body: "Then press the shortcut again.", actions: ["retry"] };
-    case "engine": return { title: "Something went wrong", body: detail ? `The speech engine stopped: ${detail.slice(0, 120)}` : "The speech engine stopped. Try again.", actions: ["retry"] };
+    case "engine":
+      if (detail?.startsWith("cloud: ")) return { title: "Cloud speech failed", body: detail.slice(7), actions: ["retry"] };
+      return { title: "Something went wrong", body: detail ? `The speech engine stopped: ${detail.slice(0, 120)}` : "The speech engine stopped. Try again.", actions: ["retry"] };
     default: return { title: "Didn't catch that", body: "Try again a little closer to the microphone.", actions: ["retry"] };
   }
 }

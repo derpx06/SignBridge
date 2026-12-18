@@ -15,7 +15,8 @@ export default defineManifest({
   name: "Voicio for Chrome",
   short_name: "Voicio",
   version: pkg.version,
-  description: "Private voice dictation. Speech is recognised inside Chrome on your computer. Audio leaves it only if you turn on an optional cloud provider.",
+  description: "Private voice dictation. Speech is recognised on your computer; audio leaves it only if you turn on an optional cloud provider.", // Web Store limit: 132
+  homepage_url: "https://github.com/derpx06/voicio",
   minimum_chrome_version: "116",
   icons: { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   action: {

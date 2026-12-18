@@ -1,0 +1,30 @@
+/* The Voicio pill. Every colour comes from the palette (set as --vp-* by the component); nothing here depends on the page. */
+.vp{position:relative;pointer-events:none;font:500 13px/18px var(--font,system-ui,sans-serif);-webkit-font-smoothing:antialiased}
+.vp *{box-sizing:border-box}
+.vp-cv{position:absolute;left:-34px;top:-34px;pointer-events:none}
+.vp-cap{position:absolute;pointer-events:auto;box-shadow:0 5px 14px var(--vp-shadow);cursor:grab;user-select:none;touch-action:none;color:var(--vp-text)}
+.vp-txt{position:absolute;left:52px;top:0;bottom:0;right:14px;overflow:hidden}
+.vp-txt[data-scrolled]{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 10px);mask-image:linear-gradient(to bottom,transparent 0,#000 10px)}
+.vp-line{position:absolute;left:0;top:0;font:500 13px/18px var(--font,system-ui,sans-serif);color:var(--vp-text);unicode-bidi:plaintext;overflow-wrap:anywhere}
+.vp-line .w{display:inline-block;vertical-align:top;line-height:18px;animation:vp-in .34s cubic-bezier(.22,.61,.36,1) both}
+.vp-line .w.n{animation:vp-in .34s cubic-bezier(.22,.61,.36,1) both,vp-settle 1.35s linear .25s both}
+@keyframes vp-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes vp-settle{from{color:var(--vp-dim)}to{color:var(--vp-text)}}
+.vp-line .lbl{animation:vp-fade .22s ease-out both}
+@keyframes vp-fade{from{opacity:0}to{opacity:1}}
+.vp-line .lbl.amber{color:var(--vp-amber)}
+.vp-line .lbl.lime{color:var(--vp-lime)}
+.vp-line .lbl.coral{color:var(--vp-coral)}
+.vp-line .lbl b{font-weight:700}
+.vp-caret{position:absolute;left:0;top:1.5px;width:1.6px;height:15px;border-radius:1px;background:var(--vp-glow);opacity:0;pointer-events:none}
+.vp-meas b{font-weight:700}
+.vp-meas{position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;pointer-events:none;font:500 13px/18px var(--font,system-ui,sans-serif)}
+.vp-act{position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center;gap:4px}
+.vp .vp-btn{flex:none;height:26px;padding:0 11px;border-radius:999px;border:0;background:var(--vp-text);color:var(--vp-ink);font:700 12px/26px var(--font,system-ui,sans-serif);cursor:pointer}
+.vp .vp-btn:hover{filter:brightness(1.1)}
+.vp .vp-x{width:26px;height:26px;flex:none;border-radius:50%;border:0;background:transparent;color:var(--vp-dim);display:grid;place-items:center;cursor:pointer;padding:0}
+.vp .vp-x:hover{background:color-mix(in srgb,var(--vp-text) 14%,transparent);color:var(--vp-text)}
+.vp .vp-btn:focus-visible,.vp .vp-x:focus-visible,.vp .vp-cap:focus-visible{outline:2px solid var(--vp-glow);outline-offset:2px}
+.vp-tag{flex:none;font:700 10.5px/18px var(--font,system-ui,sans-serif);letter-spacing:.02em;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--vp-glow) 22%,transparent);color:var(--vp-text)}
+.vp.reduce .w,.vp.reduce .lbl{animation:none!important}
+@media (prefers-reduced-motion:reduce){.vp .w,.vp .lbl{animation:none!important}}

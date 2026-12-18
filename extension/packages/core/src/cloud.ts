@@ -132,6 +132,9 @@ export const CLOUD_ERROR_TEXT: Record<CloudErrorKind, string> = {
   region: "Enter the region (for example westeurope) or the resource host of your Azure Speech resource.",
   "no-text": "The provider returned no transcript.", cancelled: "Cancelled.",
 };
+/** The text for a failure, as the desktop app words it (a server error names its HTTP status). */
+export const cloudErrorText = (kind: CloudErrorKind, status?: number): string =>
+  kind === "server" && status ? `The provider is having problems (HTTP ${status}).` : CLOUD_ERROR_TEXT[kind];
 /** A Retry-After longer than this is not waited for: the dictation keeps the on-device text. */
 const MAX_RETRY_AFTER_S = 10;
 /** Milliseconds before the single retry, or undefined = do not retry (only rate limits, server errors, dropped connections). */

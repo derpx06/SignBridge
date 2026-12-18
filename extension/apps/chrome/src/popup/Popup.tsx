@@ -163,7 +163,7 @@ function SettingsTab({ settings, set, keys }: { settings: Settings; set: (p: Par
         <span className="p-label">Dictate into the focused field</span>
         <Switch label="Dictate into the focused field" checked={settings.intoFocusedField} onChange={(v) => set({ intoFocusedField: v })} />
       </label>
-      <Field label="Mode"><Segmented label="Mode" block value={settings.mode} onChange={(mode) => set({ mode })} options={[{ value: "toggle", label: "Tap to toggle" }, { value: "hold", label: "Hold to talk" }]} /></Field>
+      <Field label="Mode"><Segmented label="Mode" block value={settings.mode} onChange={(mode) => set({ mode })} options={[{ value: "hold", label: "Hold" }, { value: "toggle", label: "Toggle" }, { value: "hold-or-tap", label: "Hold or tap" }]} /></Field>
       <Field label="Insert"><Segmented label="Insert as" block value={settings.insertAs} onChange={(insertAs) => set({ insertAs })} options={[{ value: "type", label: "Type" }, { value: "paste", label: "Paste" }]} /></Field>
       <Field label="Auto-stop after silence"><Segmented label="Auto-stop" block value={String(settings.autostopSecs)} onChange={(v) => set({ autostopSecs: Number(v) as 0 | 3 | 10 })} options={[{ value: "0", label: "Off" }, { value: "3", label: "3 s" }, { value: "10", label: "10 s" }]} /></Field>
       <Field label="Appearance"><Segmented label="Appearance" block value={settings.theme} onChange={(theme) => set({ theme })} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} /></Field>

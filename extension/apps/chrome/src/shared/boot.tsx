@@ -4,6 +4,7 @@ import "@voicio/ui/tokens.css";
 import "@voicio/ui/components.css";
 import "./fonts.css";
 import "./page.css";
+import "@voicio/ui/pill.css";
 
 /** A crashed page must say so and offer a way out, never turn into a blank screen. */
 class Guard extends Component<{ children: ReactNode }, { err?: Error }> {

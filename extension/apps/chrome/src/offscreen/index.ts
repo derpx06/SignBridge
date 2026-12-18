@@ -1,5 +1,5 @@
 // Offscreen document: owns the microphone, the speech worker and the model files.
-import { CLOUD_ERROR_TEXT, CloudError, classifyMicError, cloudById, isSilent, startLiveCloud, transcribeCloud, type LiveCloud, type CloudErrorKind, type CloudJob, type ErrorKind, type ModelStatus, type ToBackground, type ToOffscreen } from "@voicio/core";
+import { cloudErrorText, CloudError, classifyMicError, cloudById, isSilent, startLiveCloud, transcribeCloud, type LiveCloud, type CloudErrorKind, type CloudJob, type ErrorKind, type ModelStatus, type ToBackground, type ToOffscreen } from "@voicio/core";
 import * as dl from "./download";
 import workletUrl from "./worklet.ts?worker&url";
 import { CATALOG, byId, cacheName, fileUrl, totalBytes } from "../shared/models";
@@ -277,19 +277,19 @@ async function finish(cancelled: boolean, error?: ErrorKind) {
   }
   // Cloud (opt-in) runs alongside the on-device pass; any failure keeps the on-device text.
   const cp = cloudById(c.cloud?.provider ?? "");
-  let cloudErr: CloudErrorKind | undefined;
+  let cloudErr: CloudErrorKind | undefined, cloudStatus: number | undefined;
   cloudAbort?.abort();
   const abort = (cloudAbort = new AbortController()); // "cancel" while the cloud request runs stops it (upload, retry wait or poll)
   abort.signal.addEventListener("abort", () => c.live?.cancel());
   const batch = () => transcribeCloud(cp!, c.cloud!.key, join(c, 0), { model: c.cloud!.model, region: c.cloud!.region, signal: abort.signal });
   // live: the stream's text; if it failed and there is no on-device model, the recording is sent whole instead
   const viaLive = c.live?.finish().catch((e: unknown) => { if (c.cloud?.only && !abort.signal.aborted) { log(`cloud ${cp?.id} live failed: ${(e as CloudError).kind}; sending whole`); return batch(); } throw e; });
-  const cloudP = cp && c.cloud ? (viaLive ?? batch()).catch((e) => { cloudErr = e instanceof CloudError ? e.kind : "network"; log(`cloud ${cp.id} failed: ${cloudErr}`); return ""; }) : null;
+  const cloudP = cp && c.cloud ? (viaLive ?? batch()).catch((e) => { cloudErr = e instanceof CloudError ? e.kind : "network"; cloudStatus = (e as CloudError).status; log(`cloud ${cp.id} failed: ${cloudErr}`); return ""; }) : null;
   if (c.cloud?.only) { // no on-device model to fall back to: the cloud's answer (or its error) is the result
     const text = (await cloudP) ?? "";
     if (abort.signal.aborted) return; // the user cancelled: send nothing
     if (text) send({ t: "off-final", text, ms: Math.round(performance.now() - t0), cloud: true });
-    else send(cloudErr ? { t: "off-error", kind: "engine", detail: `cloud: ${CLOUD_ERROR_TEXT[cloudErr]}` } : { t: "off-error", kind: "no-speech" });
+    else send(cloudErr ? { t: "off-error", kind: "engine", detail: `cloud: ${cloudErrorText(cloudErr, cloudStatus)}` } : { t: "off-error", kind: "no-speech" });
     return;
   }
   let local = "", localErr: unknown;

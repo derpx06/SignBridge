@@ -58,12 +58,12 @@ private enum class Stage { Welcome, App }
 private fun AppRoot(settings: FlowSettings) {
     var onboarded by rememberSaveable { mutableStateOf(settings.onboarded) }
     val stage = if (onboarded) Stage.App else Stage.Welcome
-    // On tablets and in landscape the app stays a readable column in the middle.
+    // Each screen sizes itself (see ui/Adaptive.kt): a side rail and two columns on tablets and in landscape.
     Box(Modifier.fillMaxSize().background(C.Bg), contentAlignment = Alignment.TopCenter) {
         Crossfade(stage, animationSpec = tween(Motion.ENTER_MS, easing = Motion.Ease), label = "stage") {
             when (it) {
                 Stage.Welcome -> Column(Modifier.widthIn(max = 840.dp).fillMaxHeight()) { Onboarding(settings) { onboarded = true } }
-                Stage.App -> Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) { MainShell(settings, onReplayWelcome = { settings.onboarded = false; onboarded = false }) }
+                Stage.App -> Box(Modifier.fillMaxSize()) { MainShell(settings, onReplayWelcome = { settings.onboarded = false; onboarded = false }) }
             }
         }
     }

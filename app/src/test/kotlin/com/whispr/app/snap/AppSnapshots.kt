@@ -113,12 +113,10 @@ class AppSnapshots {
         ))
     }
 
-    /** As MainActivity hosts it: a readable column of at most 640 dp in the middle. */
+    /** As MainActivity hosts it: the whole window; every screen sizes itself. */
     private fun shell() = rule.setContent {
         VoicioTheme {
-            Box(Modifier.fillMaxSize().background(C.Bg), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) { MainShell(settings) {} }
-            }
+            Box(Modifier.fillMaxSize().background(C.Bg)) { MainShell(settings) {} }
         }
     }
 
@@ -300,4 +298,21 @@ class AppSnapshots {
         }
         rule.snap("brand_01_icon_and_moods")
     }
+
+    // ------------------------------------------------------------ adaptive: tablets, landscape, small windows
+
+    private fun fill() { setupDone(); history(); notes() }
+    private fun every(tag: String) {
+        fill(); shell(); rule.snap("adapt_${tag}_home")
+        tap("History"); rule.snap("adapt_${tag}_history")
+        tap("Notes"); rule.snap("adapt_${tag}_notes")
+        tap("Settings"); rule.snap("adapt_${tag}_settings")
+        tap("Models"); rule.snap("adapt_${tag}_models")
+    }
+
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi") @Test fun adaptTabletPortrait() = every("tablet_portrait")
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") @Test fun adaptTabletLandscape() = every("tablet_landscape")
+    @Config(qualifiers = "w640dp-h900dp-xhdpi") @Test fun adaptSmallTablet() = every("small_tablet")
+    @Config(qualifiers = "w851dp-h393dp-land-xhdpi") @Test fun adaptPhoneLandscape() = every("phone_landscape")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun adaptSmallPhone() = every("small_phone")
 }

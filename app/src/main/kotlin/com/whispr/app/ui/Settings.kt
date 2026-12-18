@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
@@ -162,11 +163,7 @@ internal fun SettingsScreen(settings: FlowSettings, snacks: Snacks, onOpen: (Str
     var ask by remember { mutableStateOf<String?>(null) } // which dialog is open
     val cloud = CloudProviders.byId(settings.cloudProvider)?.takeIf { settings.cloudMode != "off" }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = S.L, end = S.L, top = S.M, bottom = S.XL),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        PageTitle("Settings")
+    val groupsLeft: @Composable () -> Unit = {
         SettingsGroup("INPUT") {
             SetRow(
                 "Voicio Keyboard", if (kbOn) "On · switch to it with the globe key" else "Off · tap to turn it on", P.Keyboard, C.Peach,
@@ -185,6 +182,8 @@ internal fun SettingsScreen(settings: FlowSettings, snacks: Snacks, onOpen: (Str
             SetRow("Show words as I talk", "Live words in the bubble", Icons.Notes, C.Sky, checked = live, onCheck = { live = it; settings.liveText = it })
             SetRow("Words and snippets", "Names, terms and shortcuts", Icons.Book, C.Lime, onClick = { onOpen("words") }, divider = false)
         }
+    }
+    val groupsRight: @Composable () -> Unit = {
         SettingsGroup("MODELS AND CLOUD") {
             SetRow("Models", listOfNotNull("Parakeet 110M".takeIf { model } ?: "Parakeet 110M · not downloaded", "S1-mini".takeIf { smartInstalled }).joinToString(" · "), P.Cube, C.IrisTile, onClick = { onOpen("models") })
             SetRow(
@@ -209,6 +208,16 @@ internal fun SettingsScreen(settings: FlowSettings, snacks: Snacks, onOpen: (Str
         }
         SettingsGroup("ABOUT") {
             SetRow("Privacy and about", "Version ${BuildConfig.VERSION_NAME} · open source", Icons.Info, C.Border, onClick = { onOpen("about") }, divider = false)
+        }
+    }
+    val expanded = LocalSize.current == WindowSize.Expanded
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = if (expanded) 1080.dp else 720.dp).fillMaxWidth().padding(start = S.L, end = S.L, top = S.M, bottom = S.XL), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            PageTitle("Settings")
+            if (expanded) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { groupsLeft() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { groupsRight() }
+            } else { groupsLeft(); groupsRight() }
         }
     }
 

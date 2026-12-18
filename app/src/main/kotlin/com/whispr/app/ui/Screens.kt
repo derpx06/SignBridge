@@ -25,6 +25,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +52,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
@@ -153,6 +159,9 @@ fun MainShell(settings: FlowSettings, onReplayWelcome: () -> Unit) {
     BackHandler(enabled = sub == null && tab != 0) { tab = 0 }
     BackHandler(enabled = sub != null && sub?.startsWith("note:") == false) { sub = if (sub == "model" || sub == "smart") "models" else null }
 
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val size = sizeFor(maxWidth)
+    androidx.compose.runtime.CompositionLocalProvider(LocalSize provides size) {
     AnimatedContent(
         targetState = sub,
         transitionSpec = {
@@ -164,10 +173,13 @@ fun MainShell(settings: FlowSettings, onReplayWelcome: () -> Unit) {
         modifier = Modifier.fillMaxSize().background(C.Bg),
     ) { s ->
         when {
-            s == null -> Scaffold(
+            s == null -> Row(Modifier.fillMaxSize()) {
+              if (size != WindowSize.Compact) NavRail(tab) { tab = it }
+              Scaffold(
+                Modifier.weight(1f),
                 containerColor = C.Bg,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = { NavBar(tab) { tab = it } },
+                bottomBar = { if (size == WindowSize.Compact) NavBar(tab) { tab = it } },
                 floatingActionButton = {
                     AnimatedVisibility(tab == Tab.Notes.ordinal, enter = scaleIn(Motion.soft()) + fadeIn(), exit = scaleOut(Motion.exit()) + fadeOut(Motion.exit())) {
                         Fab("New voice note") { sub = "note:${System.currentTimeMillis()}" }
@@ -190,20 +202,50 @@ fun MainShell(settings: FlowSettings, onReplayWelcome: () -> Unit) {
                         else -> SettingsScreen(settings, snacks, onOpen = { sub = it }, onReset = onReplayWelcome)
                     }
                 }
+              }
             }
-            s == "about" -> AboutScreen(onBack = { sub = null }, onReplay = onReplayWelcome)
-            s == "models" -> ModelsScreen(settings, onBack = { sub = null }, onOpen = { sub = it })
-            s == "model" -> ModelScreen(onBack = { sub = "models" })
-            s == "smart" -> SmartEditScreen(settings, onBack = { sub = "models" })
-            s == "cloud" -> CloudScreen(settings, onBack = { sub = null })
-            s == "words" -> WordsScreen(settings, snacks, onBack = { sub = null })
+            s == "about" -> Page { AboutScreen(onBack = { sub = null }, onReplay = onReplayWelcome) }
+            s == "models" -> Page { ModelsScreen(settings, onBack = { sub = null }, onOpen = { sub = it }) }
+            s == "model" -> Page { ModelScreen(onBack = { sub = "models" }) }
+            s == "smart" -> Page { SmartEditScreen(settings, onBack = { sub = "models" }) }
+            s == "cloud" -> Page { CloudScreen(settings, onBack = { sub = null }) }
+            s == "words" -> Page { WordsScreen(settings, snacks, onBack = { sub = null }) }
             else -> {
                 val id = s.removePrefix("note:").toLongOrNull() ?: 0L
                 val note = remember(id) { NotesStore.items.firstOrNull { it.id == id } ?: Note(id, "", "", id) }
-                NoteEditor(note, onDismiss = { sub = null }, onDeleted = { gone ->
-                    sub = null
-                    snacks.show("Note deleted", undo = { NotesStore.upsert(gone) })
-                })
+                Page(max = 800.dp) {
+                    NoteEditor(note, onDismiss = { sub = null }, onDeleted = { gone ->
+                        sub = null
+                        snacks.show("Note deleted", undo = { NotesStore.upsert(gone) })
+                    })
+                }
+            }
+        }
+    }
+    }
+    }
+}
+
+/** The side rail that replaces the bottom bar from 600 dp wide (tablets, phones in landscape): same pill, same icons. */
+@Composable
+private fun NavRail(selected: Int, onSelect: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxHeight().background(C.Card).drawBehind { drawLine(C.Line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Start + androidx.compose.foundation.layout.WindowInsetsSides.Vertical))
+            .width(88.dp).verticalScroll(rememberScrollState()).padding(vertical = S.M),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Lattice(size = 40.dp, tile = null, palette = Comb.Light)
+        Spacer(Modifier.height(S.S))
+        Tab.entries.forEachIndexed { i, t ->
+            val on = i == selected
+            val pill by animateColorAsState(if (on) C.Peach else Color.Transparent, Motion.quick(), label = "pill")
+            Column(
+                Modifier.width(76.dp).heightIn(min = S.Touch).clip(Corners.Item).selectable(on, role = Role.Tab) { onSelect(i) }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(Modifier.size(60.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(pill), contentAlignment = Alignment.Center) { Glyph(t.icon, C.Ink, 20.dp, 2.2f) }
+                Text(t.label, style = T.Label.copy(fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium), color = C.Ink, maxLines = 1)
             }
         }
     }
@@ -355,27 +397,28 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
     val inputReady = (wantsBubble && bubbleOn) || (wantsKeyboard && keyboardOn)
     val ready = mic && model && inputReady
 
-    Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = S.L, end = S.L, top = S.M, bottom = S.XL),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().heightIn(min = S.Touch).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("voicio", style = T.H1.copy(fontSize = 26.sp, letterSpacing = (-0.8).sp), color = C.Ink, modifier = Modifier.weight(1f))
             StatusPill(if (ready) "Ready · on device" else "Needs setup", ready)
         }
+    }
+    val hero: @Composable () -> Unit = {
         // The hero: what to do, on a peach wash, with the warm honeycomb.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 200.dp).clip(RoundedCornerShape(28.dp)).panel(Panel.Peach, gx = 0.85f, gy = 0.25f).enter(0)) {
             // 150 dp on a regular phone; smaller on narrow ones so it never covers the title.
-            Lattice(Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 10.dp), size = minOf(150.dp, maxWidth * 0.34f), tile = null, palette = Comb.Light)
+            val lat = minOf(150.dp, maxWidth * 0.34f)
+            val textW = (maxWidth - 44.dp - lat + 24.dp).coerceIn(110.dp, 220.dp) // the words stay beside the honeycomb, never under it
+            Lattice(Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 10.dp), size = lat, tile = null, palette = Comb.Light)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Talk in any app.", style = T.H1.copy(fontSize = 30.sp, lineHeight = 31.sp, letterSpacing = (-1).sp), color = C.Ink, modifier = Modifier.widthIn(max = 220.dp))
+                Text("Talk in any app.", style = T.H1.copy(fontSize = 30.sp, lineHeight = 31.sp, letterSpacing = (-1).sp), color = C.Ink, modifier = Modifier.widthIn(max = textW))
                 Text(
                     when {
                         wantsKeyboard && wantsBubble -> "Tap the honeycomb on Voicio Keyboard, or the bubble next to any text box."
                         wantsKeyboard -> "Switch to Voicio Keyboard with the globe key, then tap the honeycomb."
                         else -> "${triggerVerb(settings.shortcutMode)} the bubble next to any text box and talk."
                     },
-                    style = T.Body2.copy(lineHeight = 20.sp), color = C.InkSoft, modifier = Modifier.widthIn(max = 210.dp),
+                    style = T.Body2.copy(lineHeight = 20.sp), color = C.InkSoft, modifier = Modifier.widthIn(max = minOf(textW, 210.dp)),
                 )
                 Row(Modifier.padding(top = S.XS), horizontalArrangement = Arrangement.spacedBy(S.S)) {
                     if (wantsKeyboard) Tag(if (keyboardOn) "Keyboard on" else "Keyboard off", if (keyboardOn) C.Ink else C.Card, if (keyboardOn) Color.White else C.Ink)
@@ -383,6 +426,8 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
                 }
             }
         }
+    }
+    val notices: @Composable () -> Unit = {
         if (DataNotice.reset) {
             Notice(NoticeKind.Warn, context.getString(R.string.data_reset_title), body = context.getString(R.string.data_reset_body), action = context.getString(R.string.dismiss)) { DataNotice.dismiss(context) }
         }
@@ -404,14 +449,20 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
                 ) { downloadError = startModelDownload(context) }
             }
         }
+    }
+    val tryit: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Card).padding(14.dp).enter(2), verticalArrangement = Arrangement.spacedBy(S.S)) {
             Text("TRY IT HERE", style = T.Label, color = C.Muted)
             Field(practice, { practice = it }, "Tap, then talk…", minLines = 2, soft = true)
         }
+    }
+    val stats: @Composable () -> Unit = {
         Row(Modifier.enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard("Words today", todays.sumOf { it.words }, Modifier.weight(1f))
             StatCard("Dictations", todays.size, Modifier.weight(1f))
         }
+    }
+    val modelCard: @Composable () -> Unit = {
         Row(
             Modifier.fillMaxWidth().clip(Corners.Item).background(C.Card).clickable(onClick = onOpenModels).padding(horizontal = 14.dp, vertical = S.M).enter(4),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(S.M),
@@ -422,6 +473,19 @@ private fun HomeScreen(settings: FlowSettings, onOpenModels: () -> Unit) {
                 Text(if (model) "English · by NVIDIA · on this phone" else "English · by NVIDIA · not downloaded", style = T.Caption, color = C.Muted)
             }
             Text("Change", style = T.Label.copy(fontSize = 13.sp), color = C.AccentInk)
+        }
+    }
+    val gap = Arrangement.spacedBy(14.dp)
+    val pad = Modifier.padding(start = S.L, end = S.L, top = S.M, bottom = S.XL)
+    Box(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+        if (LocalSize.current == WindowSize.Expanded) {
+            // Tablets and wide windows: the welcome on the left, what to do and the practice field on the right.
+            Row(Modifier.widthIn(max = 1080.dp).fillMaxWidth().then(pad), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = gap) { header(); hero(); stats(); modelCard() }
+                Column(Modifier.weight(1f), verticalArrangement = gap) { Spacer(Modifier.height(S.Touch)); notices(); tryit() }
+            }
+        } else {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().then(pad), verticalArrangement = gap) { header(); hero(); notices(); tryit(); stats(); modelCard() }
         }
     }
 }
@@ -460,7 +524,9 @@ private fun HistoryScreen(settings: FlowSettings, snacks: Snacks) {
     val hidden = remember { mutableStateListOf<HistoryEntry>() } // swiped away, waiting for Undo
     val shown = HistoryStore.items.filter { it !in hidden && (query.isBlank() || it.text.contains(query, true) || it.app.contains(query, true)) }
     val now = dayKey(System.currentTimeMillis())
-    val list = rememberLazyListState()
+    val list = rememberLazyStaggeredGridState()
+    val wide = LocalSize.current != WindowSize.Compact
+    Page(1100.dp) {
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().padding(top = S.M)) {
         PageTitle("History", Modifier.padding(horizontal = S.L))
         if (HistoryStore.items.isEmpty()) {
@@ -468,8 +534,11 @@ private fun HistoryScreen(settings: FlowSettings, snacks: Snacks) {
             return@Column
         }
         SearchField(query, { query = it }, "Search what you said", Modifier.padding(start = S.L, end = S.L, top = 14.dp))
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = S.L, end = S.L, top = 14.dp, bottom = S.XL), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (shown.isEmpty()) item("none") { EmptyState("No matches", "Try a different word.") }
+        LazyVerticalStaggeredGrid(
+            columns = if (wide) StaggeredGridCells.Adaptive(340.dp) else StaggeredGridCells.Fixed(1), modifier = Modifier.fillMaxSize(), state = list,
+            contentPadding = PaddingValues(start = S.L, end = S.L, top = 14.dp, bottom = S.XL), verticalItemSpacing = 10.dp, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (shown.isEmpty()) item("none", span = StaggeredGridItemSpan.FullLine) { EmptyState("No matches", "Try a different word.") }
             var last = -1
             shown.forEach { e ->
                 val k = dayKey(e.at)
@@ -477,7 +546,7 @@ private fun HistoryScreen(settings: FlowSettings, snacks: Snacks) {
                     val first = last == -1
                     last = k
                     val label = when (now - k) { 0 -> "Today"; 1 -> "Yesterday"; else -> java.text.SimpleDateFormat("EEEE, d MMM", java.util.Locale.getDefault()).format(Date(e.at)) }
-                    item(key = "d$k") { SectionLabel(label, Modifier.animateItem().padding(top = if (first) 0.dp else S.S, start = 2.dp)) }
+                    item(key = "d$k", span = StaggeredGridItemSpan.FullLine) { SectionLabel(label, Modifier.animateItem().padding(top = if (first) 0.dp else S.S, start = 2.dp)) }
                 }
                 item(key = "${e.at}:${e.text.hashCode()}") {
                     HistoryCard(
@@ -487,13 +556,14 @@ private fun HistoryScreen(settings: FlowSettings, snacks: Snacks) {
                     )
                 }
             }
-            item("foot") {
+            item("foot", span = StaggeredGridItemSpan.FullLine) {
                 Text(
                     "Tap to copy, swipe to delete. Text only, on this phone, kept ${if (settings.historyDays == 0) "for no time" else "for ${settings.historyDays} days"}.",
                     style = T.Caption, color = C.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = S.S),
                 )
             }
         }
+    }
     }
 }
 
@@ -549,6 +619,8 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, hint: String
 @Composable
 private fun NotesScreen(onOpen: (Long) -> Unit) {
     val grid = rememberLazyStaggeredGridState()
+    val wide = LocalSize.current != WindowSize.Compact
+    Page(1100.dp) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = S.M)) {
         PageTitle("Notes", Modifier.padding(horizontal = S.L))
         MeetingCard(onOpen)
@@ -557,7 +629,7 @@ private fun NotesScreen(onOpen: (Long) -> Unit) {
             return@Column
         }
         LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
+            columns = if (wide) StaggeredGridCells.Adaptive(240.dp) else StaggeredGridCells.Fixed(2),
             state = grid,
             modifier = Modifier.fillMaxSize(),
             // Clears the floating button (56 dp) with a gutter on each side.
@@ -580,5 +652,6 @@ private fun NotesScreen(onOpen: (Long) -> Unit) {
                 }
             }
         }
+    }
     }
 }

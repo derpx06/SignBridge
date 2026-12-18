@@ -19,7 +19,7 @@ env.customCache = {
 } as never;
 const wasm = env.backends.onnx.wasm!;
 wasm.wasmPaths = `${self.location.origin}/ort/`;
-wasm.numThreads = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2))); // measured: see docs; the extension pages are cross-origin isolated
+wasm.numThreads = 1; // extension pages are not cross-origin isolated (tab capture needs that), so the runtime is single-threaded; measured as fast here
 
 self.onmessage = async (e: MessageEvent<In>) => {
   const m = e.data;

@@ -46,7 +46,8 @@ export default defineManifest({
   content_security_policy: {
     extension_pages: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co ${[...new Set([...cloudHosts, ...liveTokenHosts])].join(" ")} ${liveWsHosts.join(" ")};`,
   },
-  // Cross-origin isolation lets the wasm runtime use threads. CORS fetches (model download) are unaffected.
-  ...({ cross_origin_embedder_policy: { value: "require-corp" }, cross_origin_opener_policy: { value: "same-origin" } } as object),
+  // No cross-origin isolation (COEP): with it Chrome refuses tab capture (meeting notes), and the wasm threads it enabled
+  // measured no faster (e2e/bench.mjs, 5.4 s clip: 365 ms isolated, 365 ms not, Dec 2026).
+  ...({ cross_origin_opener_policy: { value: "same-origin" } } as object),
   // ort/* is loaded by the extension's own worker (same origin), so nothing is exposed to web pages.
 });

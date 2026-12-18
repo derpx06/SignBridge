@@ -373,7 +373,7 @@ chrome.runtime.onMessage.addListener((m: ToOffscreen, _s, reply) => {
     else if (m.op === "pause") { keepFlags.set(m.id, true); aborts.get(m.id)?.abort(); }
     else if (m.op === "cancel") { keepFlags.set(m.id, false); if (aborts.has(m.id)) aborts.get(m.id)!.abort(); else void dl.remove(byId(m.id)).then(() => modelCheck(m.id)); }
     else if (m.op === "remove") { if (loadedId === m.id) unload(true); void dl.remove(byId(m.id)).then(() => modelCheck(m.id)); }
-    else if (m.op === "bench") void bench(m.id).catch((e) => console.error("voicio: bench failed", e));
+    else if (m.op === "bench") void bench(m.id).catch((e) => { console.error("voicio: bench failed", e); log(`bench failed: ${String((e as Error)?.message ?? e)}`); });
   }
   reply(true);
   return false;

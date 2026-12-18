@@ -32,7 +32,7 @@ const ctx = await chromium.launchPersistentContext(profile, {
   headless: false, viewport: null,
   args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--ozone-platform=x11", "--window-position=0,0", "--window-size=1280,800", "--autoplay-policy=no-user-gesture-required",
     // the call's sound goes to a null device: nothing plays on this computer's speakers
-    "--alsa-input-device=null", "--alsa-output-device=null", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${path.resolve(micWav)}%noloop`, "--no-sandbox"],
+    "--disable-audio-output", "--alsa-input-device=null", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${path.resolve(micWav)}%noloop`, "--no-sandbox"],
   env: { ...process.env, PULSE_SERVER: "unix:/nonexistent", PIPEWIRE_REMOTE: "/nonexistent" },
 });
 try {

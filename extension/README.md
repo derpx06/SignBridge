@@ -18,6 +18,13 @@ pnpm --filter @voicio/chrome zip          # voicio-chrome-<version>.zip for the 
 VOICIO_E2E=1 pnpm --filter @voicio/chrome build && pnpm --filter @voicio/chrome e2e   # real Chromium, fake mic, needs network once
 ```
 
+Meeting notes: press Alt+Shift+M on a call's tab (or Start in the popup's Meeting tab). The microphone is "You", the tab's
+sound is "Others"; a mic line during which the tab was louder is the call coming back through the speakers and is dropped.
+Text only, kept in this browser (Settings -> Meetings: copy, download as Markdown, delete). Extension pages are not
+cross-origin isolated on purpose: Chrome refuses tab capture under COEP, and the wasm threads it allowed measured no faster.
+End-to-end check with real key presses in a virtual display:
+`VOICIO_E2E=1 VOICIO_OUT=dist-test pnpm --filter @voicio/chrome build && cd apps/chrome && VOICIO_OUT=dist-test xvfb-run -a node e2e/meeting.mjs MIC.wav CALL.wav`.
+
 Notes: the e2e build adds `host_permissions` so no prompts appear; never publish it. `models.json` pins the model by revision and SHA-256.
 
 ## Troubleshooting the microphone

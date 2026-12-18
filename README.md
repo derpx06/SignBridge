@@ -13,6 +13,14 @@ unless you add your own key for an optional cloud provider.
 - **Chrome** (`extension/`): Alt+Shift+V in any text field; recognition runs inside the browser. See `extension/README.md`.
 - Windows and macOS: in progress, see `RELEASING.md` for the current support status.
 
+Meeting notes on every platform: the desktop app writes down your microphone as "You" and the call it plays with
+speaker numbers; Chrome does the same for a call in a tab (Alt+Shift+M); Android writes down the room with times.
+Only the text is kept.
+
+Accuracy, measured on this laptop's CPU (`docs/benchmarks.md`): 1.97 % word error rate on clean speech and 3.08 %
+averaged over real cafe, street, station and home noise down to 0 dB with the Quality pack; 2.37 % / 4.13 % with Lite,
+which decodes a 5-second sentence in about 0.14 s.
+
 ## Build and test
 
 Commands, architecture and invariants are in [`AGENTS.md`](AGENTS.md); release steps in [`RELEASING.md`](RELEASING.md).

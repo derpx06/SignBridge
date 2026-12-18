@@ -60,7 +60,9 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
     private fun decode(samples: FloatArray): String {
         val stream = recognizer.createStream()
         try {
-            stream.acceptWaveform(samples, SAMPLE_RATE)
+            // A quarter second of silence on each side, as on the desktop (engine/src/lib.rs `decode_pad`): speech that starts
+            // at the very first sample can come back empty; padded, LibriSpeech test-clean WER went 2.91 -> 2.37 % with this model.
+            stream.acceptWaveform(FloatArray(samples.size + 2 * DECODE_PAD).also { samples.copyInto(it, DECODE_PAD) }, SAMPLE_RATE)
             recognizer.decode(stream)
             return recognizer.getResult(stream).text.trim()
         } finally {
@@ -220,6 +222,7 @@ class SherpaEngine(modelDir: File, vadModel: File, threads: Int = 2) : Closeable
     companion object {
         const val SAMPLE_RATE = 16_000
         private const val VAD_WINDOW = 512
+        private const val DECODE_PAD = SAMPLE_RATE / 4
         private const val PREROLL = SAMPLE_RATE * 3 / 10 // 0.3 s kept before each VAD start so first phonemes survive
         private const val POSTROLL = SAMPLE_RATE * 15 / 100 // the VAD trims its silence window; keep the word's tail
         private const val LOOKBACK = SAMPLE_RATE / 2 // VAD reports speech ~0.25-0.5 s after it begins

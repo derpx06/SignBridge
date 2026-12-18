@@ -488,6 +488,20 @@ fn lock_unless_cancelled<'a, T>(m: &'a Mutex<T>, cancel: &AtomicBool) -> Option<
     }
 }
 
+/// Silence put around each utterance before decoding. Parakeet 0.6B v3 returns nothing at all for some utterances
+/// whose speech starts at the very first sample (LibriSpeech 4077-13751-0016: 41 words lost); a quarter second of
+/// silence on each side fixes it and costs a few percent of decode time. `VOICIO_DECODE_PAD_MS` re-tunes it.
+fn decode_pad() -> usize {
+    static PAD: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *PAD.get_or_init(|| std::env::var("VOICIO_DECODE_PAD_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(250) * SAMPLE_RATE / 1000)
+}
+
+fn padded(samples: &[f32], pad: usize) -> Vec<f32> {
+    let mut out = vec![0.0; samples.len() + 2 * pad];
+    out[pad..pad + samples.len()].copy_from_slice(samples);
+    out
+}
+
 fn next_id() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     format!("u{}", COUNTER.fetch_add(1, Ordering::Relaxed))
@@ -516,7 +530,7 @@ fn worker(
         }
         let began = Instant::now();
         let stream = recognizer.create_stream();
-        stream.accept_waveform(SAMPLE_RATE as i32, &job.samples);
+        stream.accept_waveform(SAMPLE_RATE as i32, &padded(&job.samples, decode_pad()));
         recognizer.decode(&stream);
         let text = stream
             .get_result()

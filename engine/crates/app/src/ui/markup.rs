@@ -102,11 +102,6 @@ slint::slint! {
         state: string,
     }
 
-    export struct CreditRow {
-        name: string,
-        detail: string,
-    }
-
     // One optional cloud transcription provider.
     // One theme in Settings > Pill: its name and a mini pill painted with the real palette.
     export struct ThemeTile {
@@ -1913,7 +1908,6 @@ slint::slint! {
         callback cloud-mode-changed(int);
         callback cloud-live(int, bool);
         // ---- about
-        in property <[CreditRow]> credits;
         callback open-url(string);
         // ---- first-run setup (onb-step -1 = closed; 0..5)
         in-out property <int> onb-step: -1;
@@ -2879,34 +2873,6 @@ slint::slint! {
                                             spacing: 10px;
                                             Btn { text: "Run health check"; fill: Theme.card; h: 42px; r: 13px; pad: 16px; fs: 13px; fw: 700; clicked => { root.health-check(); } }
                                             if root.health-action != "": Btn { text: root.health-action; primary: true; h: 42px; r: 13px; pad: 16px; fs: 13px; clicked => { root.health-act(); } }
-                                        }
-                                    }
-                                }
-                            }
-                            Rectangle {
-                                border-radius: 22px;
-                                background: Theme.soft;
-                                min-height: cr.preferred-height;
-                                cr := VerticalLayout {
-                                    padding: 22px;
-                                    spacing: 12px;
-                                    Text { text: "Built on"; font-family: Theme.head; font-size: 20px; font-weight: 800; color: Theme.ink; }
-                                    for row[k] in Math.ceil(root.credits.length / 3): HorizontalLayout {
-                                        spacing: 8px;
-                                        for j in 3: Rectangle {
-                                            property <int> n: k * 3 + j;
-                                            horizontal-stretch: 1; preferred-width: 100px; min-width: 0px;
-                                            height: 58px;
-                                            border-radius: 16px;
-                                            background: n < root.credits.length ? Theme.card : transparent;
-                                            if n < root.credits.length: VerticalLayout {
-                                                padding-left: 14px;
-                                                padding-right: 14px;
-                                                alignment: center;
-                                                spacing: 2px;
-                                                Text { text: root.credits[n].name; font-size: 14px; font-weight: 700; color: Theme.ink; overflow: elide; }
-                                                Text { text: root.credits[n].detail; font-size: 13px; color: Theme.muted; overflow: elide; }
-                                            }
                                         }
                                     }
                                 }

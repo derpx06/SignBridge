@@ -95,7 +95,6 @@ pub(super) fn bind_models(window: &SettingsWindow) {
         window.set_cloud_rows(ModelRc::from(ui.cloud_rows.clone()));
     });
     window.set_version(env!("CARGO_PKG_VERSION").into());
-    window.set_credits(ModelRc::new(VecModel::from(credits())));
     window.set_mem_note(memory_note().into());
     let rows = crate::meeting::default_dir().map(|d| crate::meeting::list(&d)).unwrap_or_default().iter().filter_map(|p| super::meetings::row(p)).collect();
     super::meetings::fill(window, rows, &crate::meeting::live());
@@ -312,19 +311,6 @@ pub(super) fn apply(w: &SettingsWindow) {
 }
 
 // ---- The talk key ---------------------------------------------------------------------------------
-
-/// Credits the licences ask for (About › Built on), from the catalogue.
-pub(super) fn credits() -> Vec<CreditRow> {
-    let mut rows: Vec<CreditRow> = voicio_models::CATALOG
-        .iter()
-        .map(|m| CreditRow { name: m.name.into(), detail: format!("{} · {}", m.maker, m.license).into() })
-        .collect();
-    rows.push(CreditRow { name: "sherpa-onnx".into(), detail: "k2-fsa · Apache-2.0".into() });
-    rows.push(CreditRow { name: "llama.cpp".into(), detail: "ggml-org · MIT".into() });
-    rows.push(CreditRow { name: "Slint".into(), detail: "SixtyFPS GmbH · royalty-free licence".into() });
-    rows.push(CreditRow { name: "Inter and Bricolage Grotesque".into(), detail: "Fonts · SIL Open Font License".into() });
-    rows
-}
 
 /// "This computer has 16 GB of memory, so any model fits." for the Model step.
 pub(super) fn memory_note() -> String {

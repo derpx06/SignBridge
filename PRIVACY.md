@@ -14,6 +14,7 @@ Voicio turns your speech into text on your own device. By default, nothing you s
   - Android: in app-private storage, encrypted (AES-256-GCM, key held in Android Keystore). They are excluded from cloud backup and device transfer.
   - Linux: in your home folder (`~/.local/share/voicio/history.jsonl`, kept for the number of days set in Settings, 30 by default; settings in `~/.config/voicio/`).
   - Chrome: settings in Chrome sync storage; the last transcript in session storage, cleared when the browser closes.
+- **Meeting notes** (only when you start them): Voicio listens to your microphone and to what your computer plays (the other people in a call) until you stop. Both are transcribed on your device; the audio is never written to disk and never sent anywhere. The notes are a text file in your home folder (Linux: `~/.local/share/voicio/meetings/`, readable by you only) that you can delete from the Meetings page. Tell the other people in the meeting that you are taking notes; recording others may need their consent where you live.
 - **Speech models** are downloaded once from Hugging Face, GitHub or the sherpa-onnx project site, and checked against a fixed SHA-256. These requests contain no personal data beyond what any download reveals (your IP address, to those hosts).
 
 ## Optional cloud speech providers (off by default)

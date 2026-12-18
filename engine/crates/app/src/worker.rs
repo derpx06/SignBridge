@@ -46,12 +46,19 @@ pub fn locate(configured: Option<&Path>) -> PathBuf {
 
 impl Worker {
     pub fn spawn(binary: &Path, models_dir: &Path, asr_dir: &str, memory_budget_mb: u32, cpu_mode: &str, language: &str, cleanup: (&str, u32), generation: u64, events: Sender<Msg>) -> std::io::Result<Worker> {
+        Self::spawn_with(binary, models_dir, asr_dir, memory_budget_mb, cpu_mode, language, cleanup, generation, events, &[])
+    }
+
+    /// `spawn` with extra worker flags (`--meeting` for meeting notes).
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_with(binary: &Path, models_dir: &Path, asr_dir: &str, memory_budget_mb: u32, cpu_mode: &str, language: &str, cleanup: (&str, u32), generation: u64, events: Sender<Msg>, extra: &[String]) -> std::io::Result<Worker> {
         let mut command = Command::new(binary);
         command
             .arg("worker")
             .arg("--models")
             .arg(models_dir)
             .args(["--asr", asr_dir, "--memory-budget", &memory_budget_mb.to_string(), "--cpu-mode", cpu_mode])
+            .args(extra)
             .env("VOICIO_PARENT_PID", std::process::id().to_string());
         if !cleanup.0.is_empty() {
             command.args(["--cleanup-file", cleanup.0, "--cleanup-mb", &cleanup.1.to_string()]);

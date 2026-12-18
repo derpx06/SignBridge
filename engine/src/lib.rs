@@ -329,7 +329,9 @@ impl Engine {
                     },
                     clustering: FastClusteringConfig {
                         num_clusters: -1,
-                        threshold: 0.5,
+                        // 0.9 measured best on the meeting tests (3 and 5 speakers: every pair right; 0.5 split
+                        // one person into two). VOICIO_CLUSTER_THRESHOLD re-tunes it with engine/scripts/meeting-e2e.sh.
+                        threshold: std::env::var("VOICIO_CLUSTER_THRESHOLD").ok().and_then(|v| v.parse().ok()).unwrap_or(0.9),
                         ..Default::default()
                     },
                     ..Default::default()

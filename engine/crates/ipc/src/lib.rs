@@ -46,6 +46,8 @@ pub enum ToWorker {
     Cancel,
     /// Free optional models (memory pressure).
     Trim,
+    /// Meeting workers: the audio frames that follow belong to `session` (mic and call audio run side by side).
+    Select { session: u64 },
     /// Run `text` (a cloud transcript) through the same directive + cleanup path as recognised speech,
     /// then answer with `Done { text, session }`. `style` is encoded like `Start`'s.
     Clean {
@@ -71,6 +73,8 @@ pub enum FromWorker {
     Done { text: String, #[serde(default)] session: u64 },
     Stats { rss_mb: f64, peak_mb: f64 },
     Error { message: String },
+    /// Meeting workers only: (segment id, speaker label) for the session's finals, sent just before `Done`.
+    Speakers { speakers: Vec<(String, String)>, #[serde(default)] session: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq)]

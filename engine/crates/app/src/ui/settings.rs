@@ -10,6 +10,7 @@ pub enum Page {
     /// Opened from the tray menu.
     History,
     Settings,
+    Meetings,
 }
 
 impl Page {
@@ -19,6 +20,7 @@ impl Page {
             Page::Models => 2,
             Page::History => 1,
             Page::Settings => 3,
+            Page::Meetings => 6,
         }
     }
 }
@@ -95,6 +97,8 @@ pub(super) fn bind_models(window: &SettingsWindow) {
     window.set_version(env!("CARGO_PKG_VERSION").into());
     window.set_credits(ModelRc::new(VecModel::from(credits())));
     window.set_mem_note(memory_note().into());
+    let rows = crate::meeting::default_dir().map(|d| crate::meeting::list(&d)).unwrap_or_default().iter().filter_map(|p| super::meetings::row(p)).collect();
+    super::meetings::fill(window, rows, &crate::meeting::live());
     let mics = microphones();
     window.set_mic_names(ModelRc::new(VecModel::from(mics.iter().map(|m| SharedString::from(m.as_str())).collect::<Vec<_>>())));
 }
@@ -171,6 +175,7 @@ pub(super) fn wire(window: &SettingsWindow) {
         }
     });
     window.on_open_url(|url| open_url(&url));
+    super::meetings::wire(&window);
     // history
     window.on_clear_history(|| {
         UI.with(|ui| ui.borrow_mut().history.clear());

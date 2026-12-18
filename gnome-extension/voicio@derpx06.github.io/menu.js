@@ -30,6 +30,11 @@ export function buildMenu({state, info, recents}) {
     act('toggle', state === 'listening' ? 'Stop dictation' : 'Start dictation', state === 'idle' && !paused || state === 'listening');
     if (state === 'listening' || state === 'finishing')
         act('cancel', 'Cancel');
+    // `meeting` is undefined for an agent from before meeting notes existed: no meeting items then.
+    if (info && info.meeting !== undefined) {
+        act('meeting', info.meeting ? 'Stop meeting notes' : 'Start meeting notes', info.meeting || state === 'idle');
+        act('meetings', 'Meeting notes…');
+    }
     if (info) {
         sep();
         info_('Recent dictations');

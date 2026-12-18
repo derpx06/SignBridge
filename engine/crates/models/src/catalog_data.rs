@@ -171,3 +171,10 @@ pub static QWEN3_4B: &[FileSpec] = &[
 pub static SMOLLM2_17B: &[FileSpec] = &[
     FileSpec { path: "smollm2-1.7b/smollm2-1.7b-instruct-q4_k_m.gguf", url: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/2d4a76a30b4af41ecd395c35725ac11688d4cfe4/smollm2-1.7b-instruct-q4_k_m.gguf", size: 1055609536, sha256: "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33" },
 ];
+
+/// Speaker labels for meeting notes: pyannote segmentation 3.0 (sherpa-onnx export) + 3D-Speaker CAM++ embeddings.
+pub static SPEAKERS: &[FileSpec] = &[
+    FileSpec { path: "sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx", url: "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.int8.onnx", size: 1540506, sha256: "d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d" },
+    FileSpec { path: "sherpa-onnx-pyannote-segmentation-3-0/LICENSE", url: "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/LICENSE", size: 1061, sha256: "14d7016ad68e7394d6e6b78d96cc2ae431c905287b89674cfdf021e79e62b8ba" },
+    FileSpec { path: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx", url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx", size: 28281165, sha256: "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b" },
+];

@@ -28,6 +28,8 @@ pub enum Cmd {
     Toggle,
     Cancel,
     OpenSettings,
+    /// Start or stop meeting notes (mic + system audio, transcript with speakers).
+    Meeting,
     /// Open the app window on a page (the tray menu's History and Settings).
     OpenPage(crate::ui::Page),
     /// Copy the n-th recent dictation (0 = the last) to the clipboard.
@@ -76,6 +78,8 @@ pub struct Status {
     pub language: String,
     /// The key and mode bound right now (None while the desktop has not accepted one).
     pub shortcut: Option<(String, String)>,
+    /// Meeting notes are being recorded.
+    pub meeting: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -130,6 +134,11 @@ pub struct Agent {
     tx: Sender<Msg>,
     frontend: Frontend,
     worker: Option<Worker>,
+    /// Meeting notes being recorded (their own worker; dictation waits until they stop).
+    meeting: Option<crate::meeting::Handle>,
+    pub meeting_live: crate::meeting::Shared,
+    /// When the Meetings page last got the live words (once a second while recording).
+    meeting_shown: Instant,
     generation: u64,
     expected_exit: Option<u64>,
     crashes: Vec<Instant>,
@@ -252,6 +261,9 @@ impl Agent {
             tx,
             frontend,
             worker: None,
+            meeting: None,
+            meeting_live: crate::meeting::shared(),
+            meeting_shown: Instant::now(),
             generation: 0,
             expected_exit: None,
             crashes: Vec::new(),
@@ -379,6 +391,7 @@ impl Agent {
                 }
             }
             Cmd::Cancel => self.cancel(),
+            Cmd::Meeting => self.toggle_meeting(),
             Cmd::Recheck => self.frontend.health(&self.config),
             Cmd::PreviewPill => self.frontend.preview_pill(),
             Cmd::OpenPage(page) => self.frontend.open_page(&self.config, page),
@@ -429,6 +442,7 @@ impl Agent {
                     model: self.model.clone(),
                     language: self.config.speech_languages(),
                     shortcut: self.frontend.bound_shortcut(&self.config),
+                    meeting: self.meeting.is_some(),
                 });
             }
             Cmd::Quit => {}
@@ -517,6 +531,11 @@ impl Agent {
 
     fn start(&mut self) {
         if self.phase != Phase::Idle {
+            return;
+        }
+        if self.meeting.is_some() {
+            // ponytail: one model process at a time keeps the 1 GB promise; sharing the meeting worker would allow both
+            self.frontend.notice(NoticeKind::Warn, "Meeting notes are recording: dictation is off until they stop");
             return;
         }
         if crate::tray_menu::paused() {
@@ -623,7 +642,19 @@ impl Agent {
         if self.worker.is_some() {
             return Ok(());
         }
+        if self.meeting.is_some() {
+            return Err("meeting notes are recording".into());
+        }
         self.generation += 1;
+        let (binary, asr_dir, budget, language, cleanup) = self.worker_plan();
+        let worker = Worker::spawn(&binary, &self.config.models_dir(), asr_dir, budget, &self.config.cpu_mode, language, cleanup, self.generation, self.tx.clone())
+            .map_err(|e| e.to_string())?;
+        self.worker = Some(worker);
+        Ok(())
+    }
+
+    /// How to start the model worker: binary, speech model folder, memory budget, language, cleanup model.
+    fn worker_plan(&self) -> (std::path::PathBuf, &'static str, u32, &str, (&'static str, u32)) {
         let binary = worker::locate(self.config.worker_path.as_deref());
         let tier = self.config.tier();
         // The big model plus the cleanup model need more room than the 1 GB the small tiers keep to.
@@ -640,10 +671,62 @@ impl Agent {
         };
         // S1-mini keeps its own loader (empty file); any other cleanup model is passed as its GGUF plus memory need.
         let cleanup = if chosen.id == "s1-mini" { ("", 0) } else { (voicio_models::cleanup_file(chosen), chosen.ram_mb) };
-        let worker = Worker::spawn(&binary, &self.config.models_dir(), asr_dir, budget, &self.config.cpu_mode, language, cleanup, self.generation, self.tx.clone())
-            .map_err(|e| e.to_string())?;
-        self.worker = Some(worker);
-        Ok(())
+        (binary, asr_dir, budget, language, cleanup)
+    }
+
+    /// Starts meeting notes, or stops them (the transcript is saved in the background).
+    fn toggle_meeting(&mut self) {
+        if let Some(handle) = self.meeting.take() {
+            handle.stop();
+            self.frontend.notice(NoticeKind::Info, "Saving meeting notes…");
+            return;
+        }
+        if self.phase != Phase::Idle {
+            self.cancel();
+        }
+        if !voicio_models::can_dictate_with(&self.config.models_dir(), self.config.tier(), self.speech_pack()) {
+            self.frontend.problem(NoticeKind::Error, "Download a speech model", "Meeting notes need a speech model. Opening Voicio so you can download it.");
+            self.frontend.open_models(&self.config);
+            return;
+        }
+        // The meeting runs its own worker (with speaker labels): unload the dictation one so only one model is resident.
+        if let Some(worker) = self.worker.take() {
+            self.expected_exit = Some(worker.generation);
+            worker.shutdown();
+        }
+        let (binary, asr_dir, budget, language, _) = self.worker_plan();
+        let dir = self.config.models_dir();
+        let speakers = voicio_models::model("speakers").is_some_and(|m| voicio_models::status(&dir, m) == voicio_models::Status::Installed);
+        let spawn = crate::meeting::Spawn {
+            binary,
+            models_dir: dir,
+            asr_dir: asr_dir.to_string(),
+            // no cleanup model in meetings; speaker labels need ~120 MB plus the audio they look at
+            budget_mb: budget + if speakers { 400 } else { 0 },
+            cpu_mode: self.config.cpu_mode.clone(),
+            language: language.to_string(),
+            speakers,
+        };
+        let Some(out) = crate::meeting::default_dir() else {
+            self.frontend.problem(NoticeKind::Error, "Meeting notes", "No folder for meeting notes (home folder unknown).");
+            return;
+        };
+        let system_wav = std::env::var_os("VOICIO_MEETING_SYSTEM_WAV").map(std::path::PathBuf::from);
+        match crate::meeting::start(spawn, self.options.input_wav.clone(), system_wav, out, self.meeting_live.clone()) {
+            Ok(handle) => {
+                self.meeting = Some(handle);
+                crate::tray_menu::set_meeting(true);
+                crate::ui::refresh_tray();
+                crate::ui::refresh_meetings();
+                let note = self.meeting_live.lock().unwrap_or_else(|e| e.into_inner()).note.clone();
+                if note.is_empty() {
+                    self.frontend.notice(NoticeKind::Info, "Meeting notes: recording");
+                } else {
+                    self.frontend.notice(NoticeKind::Warn, &note);
+                }
+            }
+            Err(e) => self.frontend.problem(NoticeKind::Error, "Meeting notes could not start", &e),
+        }
     }
 
     /// Once the worker is ready: start its session, replay buffered audio, and pass on a Stop
@@ -894,6 +977,7 @@ impl Agent {
                 }
                 self.finish(text);
             }
+            FromWorker::Speakers { .. } => {} // only meeting workers send these
             FromWorker::Stats { rss_mb, peak_mb } => {
                 if let Some(worker) = self.worker.as_mut() {
                     worker.rss_mb = rss_mb;
@@ -1206,6 +1290,26 @@ impl Agent {
 
     fn tick(&mut self) {
         self.watchdogs();
+        // The meeting thread finished (stopped by the user, or the mic went away): report where the notes are.
+        if self.meeting.is_some() && !self.meeting_live.lock().unwrap_or_else(|e| e.into_inner()).recording {
+            self.meeting = None;
+        }
+        // The meeting thread may still be saving after Stop; the menus follow what it reports.
+        let recording = self.meeting_live.lock().unwrap_or_else(|e| e.into_inner()).recording;
+        if recording != crate::tray_menu::meeting() {
+            crate::tray_menu::set_meeting(recording);
+            if !recording {
+                let saved = self.meeting_live.lock().unwrap_or_else(|e| e.into_inner()).saved.clone();
+                if let Some(path) = saved {
+                    self.frontend.notice(NoticeKind::Info, &format!("Meeting notes saved: {}", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())));
+                }
+            }
+            crate::ui::refresh_tray();
+            crate::ui::refresh_meetings();
+        } else if recording && self.meeting_shown.elapsed() >= Duration::from_secs(1) {
+            self.meeting_shown = Instant::now();
+            crate::ui::refresh_meetings(); // the live words on the Meetings page
+        }
         if self.last_memory_check.elapsed() >= Duration::from_secs(2) {
             self.last_memory_check = Instant::now();
             let memory = self.monitor.sample();

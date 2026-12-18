@@ -96,6 +96,14 @@ Two processes, so model memory is released exactly by ending a process:
   Measured on 100 LibriSpeech files with fan-and-hum noise: 4.30→3.90 % WER at 6 dB, 8.76→8.31 % at 2 dB,
   25.6→18.6 % at −2 dB, clean speech unchanged: `voicio-engine --eval DIR --noise-snr 2 [--no-denoise]`.
 - `voicio-ipc` (`engine/crates/ipc`): the frame codec + messages shared by both.
+- Meeting notes (`crates/app/src/meeting.rs`, `voicio meeting`, tray, GNOME menu, Meetings page): the mic and
+  what the computer plays (Linux `parec @DEFAULT_MONITOR@`, Windows WASAPI / macOS 14.6+ Core Audio loopback
+  via cpal) go to one `voicio-engine worker --meeting`, one session per track (`ToWorker::Select`), so the
+  model loads once. Mic lines are "You" (with no call audio, the room is diarized and the main talker is
+  "You"); a mic line where the call was louder is loudspeaker echo and is dropped; call lines get speaker
+  numbers from diarization (optional "speakers" pack: pyannote segmentation + CAM++, cluster threshold 0.9).
+  25-minute parts (engine sessions stop at 30). Saved as owner-only Markdown in the data dir `meetings/`,
+  no audio kept. End-to-end check: `engine/scripts/meeting-e2e.sh MIC.wav CALL.wav` (isolated xvfb agent).
 
 Models live outside the repo in `~/.cache/whispr-voice-lab` (`engine/scripts/fetch-models.sh`).
 

@@ -147,6 +147,7 @@ impl Service {
         match page {
             "history" => self.command(Cmd::OpenPage(crate::ui::Page::History)),
             "settings" => self.command(Cmd::OpenPage(crate::ui::Page::Settings)),
+            "meetings" => self.command(Cmd::OpenPage(crate::ui::Page::Meetings)),
             _ => self.command(Cmd::OpenSettings),
         }
     }
@@ -182,6 +183,16 @@ impl Service {
         if self.is_extension(&header) {
             self.command(Cmd::Quit);
         }
+    }
+
+    /// The indicator's "Start/Stop meeting notes".
+    fn toggle_meeting(&self) {
+        self.command(Cmd::Meeting);
+    }
+
+    /// True from the start of meeting notes until they are saved.
+    fn meeting_active(&self) -> bool {
+        crate::tray_menu::meeting()
     }
 
     fn set_paused(&self, on: bool) {

@@ -137,6 +137,7 @@ fn facts_of(m: &voicio_models::Model) -> Vec<Fact> {
             Kind::Speech => "Text",
             Kind::Cleanup => "Punctuated, tidied text",
             Kind::VoiceDetection => "Where speech starts and stops",
+            Kind::Speakers => "Who spoke when",
         }
         .into(),
     ));
@@ -155,6 +156,7 @@ pub(super) fn lang_row(dir: &std::path::Path, m: &voicio_models::Model, in_use: 
             (voicio_models::Kind::Speech, false) => "Speech",
             (voicio_models::Kind::Cleanup, _) => "Clean-up",
             (voicio_models::Kind::VoiceDetection, _) => "Voice detection",
+            (voicio_models::Kind::Speakers, _) => "Meeting notes",
         }
         .into(),
         blurb: format!("{} {}", m.summary, m.detail).into(),
@@ -168,6 +170,7 @@ pub(super) fn lang_row(dir: &std::path::Path, m: &voicio_models::Model, in_use: 
             voicio_models::Kind::Speech => "voice",
             voicio_models::Kind::Cleanup => "clean",
             voicio_models::Kind::VoiceDetection => "vad",
+            voicio_models::Kind::Speakers => "vad", // listed with voice detection: a helper model, not a voice
         }
         .into(),
         sub: if m.kind != voicio_models::Kind::Speech {
@@ -242,6 +245,12 @@ pub(super) fn refresh_models(window: &SettingsWindow) {
     langs.extend(voicio_models::cleanup_models().map(|m| lang_row(&dir, m, cleanup_in_use, false, false)));
     langs.extend(voicio_models::all().filter(|m| m.kind == voicio_models::Kind::VoiceDetection).map(|m| {
         let mut r = lang_row(&dir, m, m.id, true, false);
+        r.size = format!("{} · {} memory", bytes(m.download_bytes()), bytes(m.ram_mb as u64 * 1_048_576)).into();
+        r
+    }));
+    // Speaker labels for meeting notes: optional, downloaded from the same tab.
+    langs.extend(voicio_models::all().filter(|m| m.kind == voicio_models::Kind::Speakers).map(|m| {
+        let mut r = lang_row(&dir, m, "", false, false);
         r.size = format!("{} · {} memory", bytes(m.download_bytes()), bytes(m.ram_mb as u64 * 1_048_576)).into();
         r
     }));
@@ -481,6 +490,7 @@ pub(super) fn dl_row(m: &voicio_models::Model) -> DlRow {
         (Kind::VoiceDetection, _) => ("Voice detection".to_string(), "1", c(0xEAF8D2)),
         (Kind::Cleanup, _) => ("Smart clean-up".to_string(), "3", c(0xE2F0FF)),
         (Kind::Speech, false) => ("Speech recognition".to_string(), "2", c(0xFFE3D3)),
+        (Kind::Speakers, _) => ("Speaker labels".to_string(), "+", c(0xF3E8FF)),
         (Kind::Speech, true) => (m.languages.split([':', ',']).next().unwrap_or(m.languages).to_string(), "+", c(0xFFF0B8)),
     };
     DlRow { id: m.id.into(), name: name.into(), detail: format!("{} · {}", m.name, bytes(m.download_bytes())).into(), glyph: glyph.into(), tint, progress: 0.0, state: "Waiting".into() }

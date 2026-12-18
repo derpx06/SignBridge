@@ -20,6 +20,7 @@ base64 = "0.22"
 cpal = "0.18"
 toml = "0.9"
 directories = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock"] } # meeting note titles in local time
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 interprocess = "2.4"
 slint = { version = "1.18", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "system-tray", "accessibility", "unstable-winit-030"] }

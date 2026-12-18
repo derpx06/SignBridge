@@ -34,6 +34,7 @@ mod modifiers;
 mod instance;
 #[cfg(target_os = "linux")]
 mod media;
+mod meeting;
 mod memguard;
 mod memory;
 mod miclevel;
@@ -53,7 +54,7 @@ mod worker;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-const COMMANDS: &[&str] = &["toggle", "start", "stop", "cancel", "status", "settings", "quit"];
+const COMMANDS: &[&str] = &["toggle", "start", "stop", "cancel", "status", "settings", "quit", "meeting"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

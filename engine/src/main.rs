@@ -36,6 +36,8 @@ struct Args {
     /// `--control styling,structure,context` for the evaluation (default semi-formal,prose,general).
     control: String,
     worker: bool,
+    /// `worker --meeting`: keep speaker diarization on (meeting notes), not the dictation profile.
+    meeting: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -55,6 +57,7 @@ fn parse_args() -> Result<Args, String> {
         verbose: false,
         control: String::new(),
         worker: false,
+        meeting: false,
     };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().is_some_and(|a| a == "worker") {
@@ -84,6 +87,7 @@ fn parse_args() -> Result<Args, String> {
             "--cleanup" => args.config.cleanup = true,
             "--no-cleanup" => args.config.cleanup = false,
             "--no-diarize" => args.config.diarize = false,
+            "--meeting" => args.meeting = true,
             "--no-denoise" => args.config.denoise = false,
             "--noise-snr" => args.noise_snr = Some(value()?.parse().map_err(|_| "--noise-snr needs a number (dB)".to_string())?),
             "--max-utterance" => args.config.max_utterance_secs = value()?.parse().map_err(|_| "--max-utterance must be seconds")?,
@@ -113,7 +117,7 @@ fn parse_args() -> Result<Args, String> {
 fn main() {
     let args = parse_args().unwrap_or_else(|e| fail(&e));
     if args.worker {
-        worker::run(args.config);
+        worker::run(args.config, args.meeting);
     }
     if let Some(file) = &args.eval_tsv {
         return eval_tsv(&args.config, file, args.test_model.as_deref(), args.test_style_chat, args.verbose, &args.control);

@@ -33,6 +33,8 @@ pub enum Kind {
     VoiceDetection,
     Speech,
     Cleanup,
+    /// Who spoke when, for meeting notes.
+    Speakers,
 }
 
 pub struct Model {
@@ -99,6 +101,23 @@ impl Model {
 }
 
 pub static CATALOG: &[Model] = &[
+    Model {
+        id: "speakers",
+        name: "Speaker labels",
+        maker: "pyannote + 3D-Speaker",
+        kind: Kind::Speakers,
+        summary: "Tells the people in a meeting apart, so notes say who said what.",
+        detail: "Two small models that run once when a meeting recording stops. Needed for speaker names in meeting notes; dictation never uses them.",
+        ram_mb: 120,
+        license: "MIT + Apache-2.0",
+        credit: "pyannote segmentation 3.0 (CNRS, MIT) and 3D-Speaker CAM++ (Alibaba, Apache-2.0), sherpa-onnx exports",
+        source: Source::Files(catalog_data::SPEAKERS),
+        optional: true,
+        languages: "",
+        note: "",
+        engine_ready: true,
+        experimental: false,
+    },
     Model {
         id: "silero-vad",
         name: "Silero VAD",
@@ -596,7 +615,7 @@ pub fn all() -> impl Iterator<Item = &'static Model> {
 
 /// Optional language packs for the Model library (optional cleanup models are listed by `cleanup_models`, not here).
 pub fn library() -> impl Iterator<Item = &'static Model> {
-    CATALOG.iter().filter(|m| m.optional && m.kind != Kind::Cleanup)
+    CATALOG.iter().filter(|m| m.optional && m.kind != Kind::Cleanup && m.kind != Kind::Speakers)
 }
 
 /// Models offered as text clean-up, S1-mini first.

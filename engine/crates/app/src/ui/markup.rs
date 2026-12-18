@@ -7,6 +7,13 @@ slint::slint! {
     import "../../ui/fonts/BricolageGrotesque-ExtraBold.ttf";
 
     // One dictation on History / Home.
+    export struct MeetingRow {
+        path: string, // the saved Markdown file
+        title: string, // "Meeting, 2026-12-18 14:05"
+        meta: string, // "Length 00:42:10 · You, Speaker 1"
+        preview: string, // the first words said
+    }
+
     export struct HistoryRow {
         text: string,
         when: string, // "10:42" or "2 min ago"
@@ -793,6 +800,7 @@ slint::slint! {
             for item[i] in [
                 { id: 0, label: "Home", tint: Theme.t-peach, d: "M3 11l9-7 9 7 M5 10v10h14V10" },
                 { id: 1, label: "History", tint: Theme.t-blue, d: "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 7v5l3 2" },
+                { id: 6, label: "Meetings", tint: Theme.t-violet, d: "M9 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6z M3 20v-1a6 6 0 0 1 12 0v1 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5v1" },
                 { id: 5, label: "Dictionary", tint: Theme.t-lime, d: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h11" },
                 { id: 2, label: "Models", tint: Theme.t-yellow, d: "M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9" },
                 { id: 3, label: "Settings", tint: Theme.t-violet, d: "M4 7h10 M18 7h2 M4 17h4 M12 17h8 M16 5v4 M10 15v4" },
@@ -1824,6 +1832,17 @@ slint::slint! {
         callback history-delete(int);
         callback clear-history();
         callback copy(string);
+        // ---- meetings
+        in property <[MeetingRow]> meetings;
+        in property <bool> meeting-on;
+        in property <string> meeting-live;
+        in property <string> meeting-note;
+        in property <string> meeting-time; // "12:03" while recording
+        callback meeting-toggle();
+        callback meeting-open(string);
+        callback meeting-copy(string);
+        callback meeting-delete(string);
+        callback meeting-folder();
         // ---- dictionary
         in property <[DictRow]> dict-rows;
         callback dict-add(string, string);
@@ -2138,7 +2157,7 @@ slint::slint! {
                                     role: l.role; blurb: l.blurb; note: l.note; facts: l.facts;
                                     state: l.in-use ? 0 : l.busy ? 3 : l.installed ? 1 : 2;
                                     progress: l.progress; status: l.status;
-                                    removable: !l.builtin && l.kind != "vad"; disabled: root.models-busy;
+                                    removable: !l.builtin && l.role != "Voice detection"; disabled: root.models-busy;
                                     act => { if l.busy { root.cancel-install(); } else if l.installed { root.lang-use(l.id); } else if !root.models-busy { root.install(l.id); } }
                                     remove => { root.remove(l.id); }
                                 }
@@ -2239,6 +2258,91 @@ slint::slint! {
                                                 IconBtn { label: "Copy"; icon: "M8 8h12v12H8z M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"; clicked => { root.copy(r.text); } }
                                                 IconBtn { label: "Delete"; icon: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3"; tint: Theme.danger; clicked => { root.history-delete(r.index); } }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                            }
+                        }
+
+                        // ---------------- Meetings: notes of calls and in-room meetings, said by whom
+                        if root.page == 6: VerticalLayout {
+                            padding-top: 40px;
+                            padding-left: 44px;
+                            padding-right: 44px;
+                            padding-bottom: 44px;
+                            spacing: 22px;
+                            alignment: start;
+                            HorizontalLayout {
+                                spacing: 16px;
+                                VerticalLayout {
+                                    spacing: 8px;
+                                    horizontal-stretch: 1; preferred-width: 100px; min-width: 0px;
+                                    H1 { text: "Meetings"; }
+                                    Text { text: "Voicio writes down a call or a meeting on this computer: your microphone, and the other people through the speakers. No audio is kept, only the text."; font-size: 15px; color: Theme.muted; wrap: word-wrap; }
+                                }
+                                VerticalLayout { alignment: end; Btn { text: "Open folder"; h: 44px; r: 14px; pad: 18px; fs: 14px; fill: Theme.soft; clicked => { root.meeting-folder(); } } }
+                            }
+                            Rectangle {
+                                border-radius: 20px;
+                                background: root.meeting-on ? Theme.ink : Theme.soft;
+                                animate background { duration: 160ms; }
+                                min-height: mrec.preferred-height;
+                                mrec := HorizontalLayout {
+                                    padding: 20px;
+                                    spacing: 16px;
+                                    VerticalLayout { alignment: center; Tile { size: 48px; glyph: 24px; background: root.meeting-on ? Theme.accent : Theme.t-violet; icon: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"; } }
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        alignment: center;
+                                        horizontal-stretch: 1; preferred-width: 100px; min-width: 0px;
+                                        Text { text: root.meeting-on ? "Recording meeting notes · " + root.meeting-time : "Start meeting notes"; font-size: 17px; font-weight: 700; color: root.meeting-on ? Theme.on-ink : Theme.ink; }
+                                        Text {
+                                            text: root.meeting-on ? (root.meeting-live == "" ? "Listening…" : "“" + root.meeting-live + "”") : (root.meeting-note != "" ? root.meeting-note : "Start it when the call begins, stop it when it ends. The notes are saved here.");
+                                            font-size: 14px; color: root.meeting-on ? Theme.on-ink.with-alpha(0.75) : Theme.muted; wrap: word-wrap; max-height: 60px; overflow: elide;
+                                        }
+                                    }
+                                    VerticalLayout { alignment: center; Btn { text: root.meeting-on ? "Stop and save" : "Start"; primary: !root.meeting-on; h: 44px; r: 14px; pad: 22px; fs: 14px; fill: root.meeting-on ? Theme.accent : Theme.card; ink: root.meeting-on ? Theme.on-ink : Theme.ink; clicked => { root.meeting-toggle(); } } }
+                                }
+                            }
+                            if root.meetings.length == 0: Rectangle {
+                                border-radius: 20px;
+                                background: Theme.soft;
+                                min-height: me.preferred-height;
+                                me := VerticalLayout {
+                                    padding: 28px;
+                                    spacing: 8px;
+                                    alignment: center;
+                                    Text { text: "No meeting notes yet"; font-size: 16px; font-weight: 700; color: Theme.ink; horizontal-alignment: center; }
+                                    Text { text: "Notes say who spoke: You, and Speaker 1, 2… for the others. Install Speaker labels on the Models page to tell the others apart."; font-size: 14px; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+                                }
+                            }
+                            VerticalLayout {
+                            spacing: 10px;
+                            for m in root.meetings: Rectangle {
+                                border-radius: 20px;
+                                background: mta.has-hover ? Theme.hover2 : Theme.soft;
+                                animate background { duration: 120ms; }
+                                mta := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.meeting-open(m.path); } }
+                                min-height: mrow.preferred-height;
+                                accessible-role: button;
+                                accessible-label: m.title;
+                                mrow := HorizontalLayout {
+                                    padding: 16px;
+                                    spacing: 14px;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        horizontal-stretch: 1; preferred-width: 100px; min-width: 0px;
+                                        Text { text: m.title; font-size: 15px; font-weight: 700; color: Theme.ink; }
+                                        Text { text: m.preview; font-size: 14px; color: Theme.ink; wrap: word-wrap; max-height: 44px; overflow: elide; }
+                                        Text { text: m.meta; font-size: 13px; color: Theme.muted; overflow: elide; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: start;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            IconBtn { label: "Copy"; icon: "M8 8h12v12H8z M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"; clicked => { root.meeting-copy(m.path); } }
+                                            IconBtn { label: "Delete"; icon: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3"; tint: Theme.danger; clicked => { root.meeting-delete(m.path); } }
                                         }
                                     }
                                 }
@@ -2368,12 +2472,12 @@ slint::slint! {
                                 Text { x: 16px; width: parent.width - 32px; height: parent.height; text: root.models-message; font-size: 14px; font-weight: 600; color: Theme.danger; wrap: word-wrap; vertical-alignment: center; }
                             }
                             Seg {
-                                options: ["Voice models", "Clean-up models", "Voice detection"];
+                                options: ["Voice models", "Clean-up models", "Detection & speakers"];
                                 index <=> root.models-tab;
                                 picked => { root.model-sel = ""; root.tab-changed(); }
                             }
                             Text {
-                                text: root.models-tab == 0 ? "Turns your speech into words. Pick one to dictate with." : root.models-tab == 1 ? "Polishes the words: punctuation, fillers, numbers. Basic tidy-up needs no download." : "Finds where you are speaking, so silence is skipped. Always on.";
+                                text: root.models-tab == 0 ? "Turns your speech into words. Pick one to dictate with." : root.models-tab == 1 ? "Polishes the words: punctuation, fillers, numbers. Basic tidy-up needs no download." : "Finds where you are speaking, so silence is skipped (always on), and who is speaking in meeting notes (Speaker labels, optional).";
                                 font-size: 14px; color: Theme.muted; wrap: word-wrap;
                             }
                             VerticalLayout {
@@ -2386,7 +2490,7 @@ slint::slint! {
                                     chip: l.experimental ? "Experimental" : "";
                                     state: l.in-use ? 0 : l.busy ? 3 : l.installed ? 1 : 2;
                                     progress: l.progress; status: l.status; error: root.dl-error;
-                                    removable: !l.builtin && l.kind != "vad"; disabled: root.models-busy;
+                                    removable: !l.builtin && l.role != "Voice detection"; disabled: root.models-busy;
                                     pick => { root.model-sel = l.id; }
                                     act => { if l.busy { root.cancel-install(); } else if l.installed { root.lang-use(l.id); } else if !root.models-busy { root.install(l.id); } }
                                     remove => { root.remove(l.id); }

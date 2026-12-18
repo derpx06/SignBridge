@@ -197,6 +197,39 @@ fn open_mic(generation: u64, tx: Sender<Msg>) -> Result<(Capture, u32), String> 
     }
     let device = input_device(&wanted).ok_or("no microphone found")?;
     let supported = device.default_input_config().map_err(|e| format!("microphone: {e}"))?;
+    stream(&device, supported, generation, tx)
+}
+
+/// What the computer is playing (the other side of a call), for meeting notes. Linux: the default
+/// output's PipeWire/PulseAudio monitor through `parec`. Windows (WASAPI) and macOS 14.6+ (Core Audio
+/// tap): cpal's loopback, an input stream opened on the default output device.
+pub fn open_system(wav: Option<&Path>, generation: u64, tx: Sender<Msg>) -> Result<(Capture, u32), String> {
+    if let Some(path) = wav {
+        return open_file(path, generation, tx);
+    }
+    if cfg!(target_os = "linux") {
+        if !have("parec") {
+            return Err("system audio needs PipeWire or PulseAudio (the parec tool)".into());
+        }
+        let (data, lost) = (tx.clone(), tx);
+        let child = open_source(
+            "@DEFAULT_MONITOR@",
+            move |chunk| {
+                let _ = data.send(Msg::Audio(generation, chunk));
+            },
+            move |why| {
+                let _ = lost.send(Msg::MicLost(generation, why));
+            },
+        )?;
+        return Ok((Capture::Source(child), 16_000));
+    }
+    let device = cpal::default_host().default_output_device().ok_or("no speaker output found")?;
+    let supported = device.default_output_config().map_err(|e| format!("system audio: {e}"))?;
+    stream(&device, supported, generation, tx).map_err(|e| format!("system audio needs macOS 14.6 or later, or Windows: {e}"))
+}
+
+/// Opens a mono f32 input stream on `device` (a microphone, or an output device for loopback).
+fn stream(device: &cpal::Device, supported: cpal::SupportedStreamConfig, generation: u64, tx: Sender<Msg>) -> Result<(Capture, u32), String> {
     let channels = supported.channels().max(1) as usize;
     let rate = supported.sample_rate();
     let config = supported.config();

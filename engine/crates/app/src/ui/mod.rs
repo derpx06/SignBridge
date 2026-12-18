@@ -48,6 +48,8 @@ use self::cloud_page::*;
 mod onboarding;
 use self::onboarding::*;
 mod snapshot;
+mod meetings;
+pub use self::meetings::refresh_meetings;
 pub use self::snapshot::*;
 
 #[derive(Default)]

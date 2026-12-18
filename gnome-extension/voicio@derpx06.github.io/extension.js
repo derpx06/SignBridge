@@ -58,6 +58,8 @@ const EngineProxy = Gio.DBusProxy.makeProxyWrapper(`
       <arg type="s" direction="out"/><arg type="s" direction="out"/>
     </method>
     <method name="SetPaused"><arg type="b" direction="in"/></method>
+    <method name="ToggleMeeting"/>
+    <method name="MeetingActive"><arg type="b" direction="out"/></method>
     <method name="CheckUpdates"/>
     <method name="OpenPage"><arg type="s" direction="in"/></method>
     <method name="OpenReleaseNotes"/>

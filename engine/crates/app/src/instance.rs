@@ -93,6 +93,7 @@ fn handle(command: &str, tx: &Sender<Msg>) -> String {
         "toggle" => Some(Cmd::Toggle),
         "cancel" => Some(Cmd::Cancel),
         "settings" => Some(Cmd::OpenSettings),
+        "meeting" => Some(Cmd::Meeting),
         "quit" => Some(Cmd::Quit),
         _ => None,
     };
@@ -108,13 +109,14 @@ fn handle(command: &str, tx: &Sender<Msg>) -> String {
             if let Ok(s) = reply_rx.recv_timeout(Duration::from_secs(2)) {
                 let (key, mode) = s.shortcut.unwrap_or_else(|| ("none".into(), "none".into()));
                 return format!(
-                    "state={} models={} rss_mb={:.0} peak_mb={:.0} model={} language={} shortcut={key} mode={mode}",
+                    "state={} models={} rss_mb={:.0} peak_mb={:.0} model={} language={} shortcut={key} mode={mode} meeting={}",
                     s.state,
                     if s.worker_loaded { "loaded" } else { "unloaded" },
                     s.rss_mb,
                     s.peak_mb,
                     s.model,
-                    s.language
+                    s.language,
+                    if s.meeting { "recording" } else { "off" }
                 );
             }
         }

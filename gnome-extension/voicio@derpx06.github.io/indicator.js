@@ -71,6 +71,12 @@ class VoicioIndicator extends PanelMenu.Button {
             }
             const [historyOn, paused, updateLine, notesUrl, version] = reply;
             this._info = {historyOn, paused, updateLine, notesUrl, version};
+            proxy.MeetingActiveRemote((r, e) => {
+                if (proxy !== this._proxy || e)
+                    return; // an agent without meeting notes: the menu simply has no meeting items
+                this._info = {...this._info, meeting: r[0]};
+                this._render();
+            });
             if (!historyOn) {
                 this._recents = [];
                 this._render();
@@ -119,6 +125,8 @@ class VoicioIndicator extends PanelMenu.Button {
         case 'open': p.OpenSettingsRemote(ignore); break;
         case 'history': p.OpenPageRemote('history', ignore); break;
         case 'settings': p.OpenPageRemote('settings', ignore); break;
+        case 'meeting': p.ToggleMeetingRemote(ignore); break;
+        case 'meetings': p.OpenPageRemote('meetings', ignore); break;
         case 'pause': p.SetPausedRemote(true, ignore); break;
         case 'resume': p.SetPausedRemote(false, ignore); break;
         case 'check': p.CheckUpdatesRemote(ignore); break;

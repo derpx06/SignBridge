@@ -5615,6 +5615,7 @@ dependencies = [
  "ashpd",
  "async-io",
  "base64 0.22.1",
+ "chrono",
  "cpal",
  "directories",
  "enigo",

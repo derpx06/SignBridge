@@ -21,6 +21,16 @@ assert.equal(find(buildMenu({state: 'finishing', info, recents: []}), 'toggle')[
 assert.equal(find(buildMenu({state: 'idle', info: {...info, paused: true}, recents: []}), 'toggle')[0].enabled, false);
 assert.equal(find(buildMenu({state: 'idle', info: {...info, paused: true}, recents: []}), 'resume').length, 1);
 
+// meeting notes: offered only by agents that know them; stop stays available while recording
+assert.equal(find(buildMenu({state: 'idle', info, recents: []}), 'meeting').length, 0);
+m = buildMenu({state: 'idle', info: {...info, meeting: false}, recents: []});
+assert.deepEqual([find(m, 'meeting')[0].title, find(m, 'meeting')[0].enabled], ['Start meeting notes', true]);
+assert.equal(find(m, 'meetings').length, 1);
+m = buildMenu({state: 'listening', info: {...info, meeting: false}, recents: []});
+assert.equal(find(m, 'meeting')[0].enabled, false);
+m = buildMenu({state: 'idle', info: {...info, meeting: true}, recents: []});
+assert.equal(find(m, 'meeting')[0].title, 'Stop meeting notes');
+
 // recents: order, cap, copy index
 const rec = Array.from({length: 12}, (_, i) => `dictation ${i}`);
 m = buildMenu({state: 'idle', info, recents: rec});

@@ -11,13 +11,14 @@ use sherpa_onnx::LinearResampler;
 use voicio_engine::{cleanup, memory_stats, Engine, EngineConfig, Event, SAMPLE_RATE};
 use voicio_ipc::{read_frame, write_control, Frame, FromWorker, ToWorker};
 
-pub fn run(mut config: EngineConfig) -> ! {
+pub fn run(mut config: EngineConfig, meeting: bool) -> ! {
     voicio_ipc::heap::pin_mmap_threshold();
     die_with_parent();
     lower_priority();
     let mut out = BufWriter::new(take_stdout_for_ipc());
     // Dictation profile: no speaker labels; the cleanup LLM loads per session, on demand.
-    config.diarize = false;
+    // Meeting notes keep diarization on (speaker labels once each part stops).
+    config.diarize = meeting && config.diarize; // `--meeting --no-diarize` when the speakers pack is missing
     config.cleanup = false;
     let engine = match Engine::load(&config) {
         Ok(engine) => engine,
@@ -53,15 +54,22 @@ pub fn run(mut config: EngineConfig) -> ! {
         })
         .expect("spawn ipc reader");
 
-    let mut session = None;
+    // Dictation has one session; a meeting worker runs one per track (microphone, call audio), chosen by `Select`.
+    let mut sessions: Vec<(u64, voicio_engine::Session<'_>, mpsc::Receiver<Event>)> = Vec::new();
     let mut session_id = 0u64;
+    let mut current = 0u64;
     let mut resampler: Option<LinearResampler> = None;
     let mut last_stats = Instant::now();
     loop {
         match rx.recv_timeout(Duration::from_millis(20)) {
             Ok(Frame::Control(ToWorker::Start { cleanup, sample_rate, session: id, denoise, style, partials, instructions })) => {
                 session_id = id;
-                session = None; // a new Start supersedes any unfinished dictation
+                current = id;
+                if meeting {
+                    sessions.retain(|(s, ..)| *s != id);
+                } else {
+                    sessions.clear(); // a new Start supersedes any unfinished dictation
+                }
                 resampler = None;
                 if sample_rate as usize != SAMPLE_RATE {
                     resampler = LinearResampler::create(sample_rate as i32, SAMPLE_RATE as i32);
@@ -72,19 +80,20 @@ pub fn run(mut config: EngineConfig) -> ! {
                     }
                 }
                 match engine.session_styled(cleanup, denoise, voicio_engine::style::CleanupStyle::decode(&style).with_instructions(&instructions)) {
-                    Ok(mut s) => {
-                        s.0.set_partials(partials);
-                        session = Some(s)
+                    Ok((mut s, events)) => {
+                        s.set_partials(partials);
+                        sessions.push((id, s, events));
                     }
                     Err(message) => send(&mut out, &FromWorker::Error { message }),
                 }
             }
+            Ok(Frame::Control(ToWorker::Select { session: id })) => current = id,
             Ok(Frame::Audio(samples)) => {
                 let samples = match &resampler {
                     Some(r) => r.resample(&samples, false),
                     None => samples,
                 };
-                if let Some((s, _)) = session.as_mut() {
+                if let Some((_, s, _)) = sessions.iter_mut().find(|(id, ..)| *id == current) {
                     if let Err(message) = s.feed(&samples) {
                         send(&mut out, &FromWorker::Error { message });
                         s.stop();
@@ -92,18 +101,20 @@ pub fn run(mut config: EngineConfig) -> ! {
                 }
             }
             Ok(Frame::Control(ToWorker::Stop)) => {
-                match session.as_mut() {
-                    Some((s, _)) => s.stop(),
+                if sessions.is_empty() {
                     // The Start failed (reported as an Error): never leave the agent waiting.
-                    None => send(&mut out, &FromWorker::Done { text: String::new(), session: session_id }),
+                    send(&mut out, &FromWorker::Done { text: String::new(), session: session_id });
+                }
+                for (_, s, _) in sessions.iter_mut() {
+                    s.stop();
                 }
             }
-            Ok(Frame::Control(ToWorker::Cancel)) => session = None,
+            Ok(Frame::Control(ToWorker::Cancel)) => sessions.clear(),
             Ok(Frame::Control(ToWorker::Trim)) => engine.trim(),
             Ok(Frame::Control(ToWorker::Clean { text, session: id, cleanup, style, instructions })) => {
                 // ponytail: blocks this loop for the cleanup (about a second); no audio flows meanwhile
                 // because the dictation has already stopped.
-                session = None;
+                sessions.clear();
                 let text = engine.clean_text(text, cleanup, voicio_engine::style::CleanupStyle::decode(&style).with_instructions(&instructions));
                 send(&mut out, &FromWorker::Done { text, session: id });
             }
@@ -115,25 +126,25 @@ pub fn run(mut config: EngineConfig) -> ! {
             Err(RecvTimeoutError::Timeout) => {}
         }
 
-        let mut finished = false;
-        if let Some((_, events)) = &session {
+        let mut finished: Vec<u64> = Vec::new();
+        for (id, _, events) in &sessions {
             while let Ok(event) = events.try_recv() {
                 let message = match event {
-                    Event::Segment { id, text, start_ms, end_ms, is_final } => {
-                        FromWorker::Segment { id, text, start_ms, end_ms, is_final, session: session_id }
+                    Event::Segment { id: seg, text, start_ms, end_ms, is_final } => {
+                        FromWorker::Segment { id: seg, text, start_ms, end_ms, is_final, session: *id }
                     }
                     Event::Done(text) => {
-                        finished = true;
-                        FromWorker::Done { text, session: session_id }
+                        finished.push(*id);
+                        FromWorker::Done { text, session: *id }
                     }
                     Event::Error(message) => FromWorker::Error { message },
-                    Event::Speakers(_) => continue,
+                    Event::Speakers(speakers) => FromWorker::Speakers { speakers, session: *id },
                 };
                 send(&mut out, &message);
             }
         }
-        if finished {
-            session = None;
+        if !finished.is_empty() {
+            sessions.retain(|(id, ..)| !finished.contains(id));
             voicio_ipc::heap::trim();
         }
         if last_stats.elapsed() >= Duration::from_secs(2) {

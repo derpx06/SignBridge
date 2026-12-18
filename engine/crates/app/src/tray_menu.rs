@@ -58,6 +58,10 @@ pub enum Act {
     Resume,
     CheckNow,
     ReleaseNotes(String),
+    /// Start or stop meeting notes.
+    Meeting,
+    /// Open the Meetings page of the app window.
+    OpenMeetings,
     Quit,
 }
 
@@ -77,6 +81,8 @@ pub struct Input {
     /// The first health problem, in plain words.
     pub problem: Option<String>,
     pub paused: bool,
+    /// Meeting notes are being recorded.
+    pub meeting: bool,
     /// History is kept (days > 0). Off: no dictated text is shown anywhere in the menu.
     pub history_on: bool,
     /// Newest first, full text (this module truncates).
@@ -136,6 +142,8 @@ pub fn build(i: &Input) -> Vec<Item> {
     if active {
         out.push(act("Cancel", Act::Cancel, true));
     }
+    out.push(act(if i.meeting { "Stop meeting notes" } else { "Start meeting notes" }, Act::Meeting, !active));
+    out.push(act("Meeting notes…", Act::OpenMeetings, true));
     out.push(Item::Sep);
 
     out.push(Item::Info("Recent dictations".into()));
@@ -171,6 +179,16 @@ pub fn build(i: &Input) -> Vec<Item> {
 
 static RECENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static PAUSED: AtomicBool = AtomicBool::new(false);
+static MEETING: AtomicBool = AtomicBool::new(false);
+
+/// The agent publishes whether meeting notes are recording (menus and D-Bus read it).
+pub fn set_meeting(on: bool) {
+    MEETING.store(on, Ordering::SeqCst);
+}
+
+pub fn meeting() -> bool {
+    MEETING.load(Ordering::SeqCst)
+}
 
 /// The UI thread publishes what the menus may show (empty when history is off). Nothing else keeps text.
 pub fn publish_recents(recents: Vec<String>) {
@@ -199,7 +217,7 @@ mod tests {
     use super::*;
 
     fn input() -> Input {
-        Input { state: "idle".into(), loading: false, problem: None, paused: false, history_on: true, recents: vec![], version: "0.9.0".into(), update: UpdateState::Unknown }
+        Input { state: "idle".into(), loading: false, problem: None, paused: false, meeting: false, history_on: true, recents: vec![], version: "0.9.0".into(), update: UpdateState::Unknown }
     }
 
     fn titles(items: &[Item]) -> Vec<String> {

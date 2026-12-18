@@ -31,6 +31,7 @@ pub(super) fn refresh_now() {
             loading: ui.loading,
             problem: ui.health.as_ref().map(|h| h.0.clone()),
             paused: tray_menu::paused(),
+            meeting: tray_menu::meeting(),
             history_on,
             recents,
             version: update::CURRENT.to_string(),
@@ -89,6 +90,8 @@ pub(super) fn pick(index: i32) {
         Act::Resume => command(Cmd::Pause(false)),
         Act::CheckNow => update::spawn_check(true),
         Act::ReleaseNotes(url) => open_url(&url),
+        Act::Meeting => command(Cmd::Meeting),
+        Act::OpenMeetings => command(Cmd::OpenPage(Page::Meetings)),
         Act::Quit => command(Cmd::Quit),
     }
 }

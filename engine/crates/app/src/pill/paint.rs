@@ -235,7 +235,6 @@ pub fn paint_with(frame: &Frame, target: &Target, pal: &Palette, out: &mut Vec<u
     let idle = if reduced { 0.5 } else { 0.5 + 0.5 * (std::f32::consts::TAU * t / 3.6).sin() };
     let edge_on = 0.07 * idle * calm + lvx; // a faint breathing edge at rest, the full light with the voice
     let orbit = if reduced { -1.0 } else { t * (0.8 + 1.6 * frame.working) + frame.level * 2.0 };
-    let track = frame.working.max(frame.warming); // the activity track along the bottom edge
     let bloom_on = calm * (0.025 * idle + 0.07 * lv);
     let sonar_on = calm * smooth(0.04, 0.2, lv) * (1.0 - frame.warming);
     let amp = 0.8 + 5.5 * frame.level.clamp(0.0, 1.0).min(0.6) / 0.6;
@@ -349,17 +348,6 @@ pub fn paint_with(frame: &Frame, target: &Target, pal: &Palette, out: &mut Vec<u
                 if bloom_on > 0.002 {
                     let r = ((px - cx0).powi(2) + py * py).sqrt();
                     over(c, hue, bloom_on * (1.0 - smooth(0.0, 24.0, r)) * inside);
-                }
-                // the activity track along the bottom edge: it fills while the models load and a head
-                // sweeps while the text is tidied
-                if track > 0.02 && py > hh - 4.5 && py < hh - 2.5 {
-                    let u = (px + hw) / (2.0 * hw);
-                    let head = (t * 0.9).rem_euclid(1.0);
-                    let lit = (1.0 - ((u - head).abs() / 0.16)).max(0.0);
-                    let tc = mix(pal.glow, pal.amber, frame.working);
-                    over(c, tc, 0.10 * track * inside);
-                    over(c, tc, 0.55 * frame.warming * (1.0 - smooth(frame.warming - 0.03, frame.warming, u)) * inside);
-                    over(c, pal.amber, 0.75 * track * lit * lit * inside);
                 }
             }
         }

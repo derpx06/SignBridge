@@ -150,6 +150,12 @@ pub struct Agent {
     pending: VecDeque<Vec<f32>>,
     pending_samples: usize,
     started_on_worker: bool,
+    /// Presses ignored in a row because the keys were already up (see `hotkey`).
+    stale_presses: u32,
+    /// The big model does not fit in the free memory right now: the lighter English model is used (see `choose_fit`).
+    low_ram_fallback: bool,
+    /// When a lost key release was last corrected; presses right after it are checked against the real key state.
+    healed_at: Option<Instant>,
     stop_requested: bool,
     trim_after_dictation: bool,
     /// The model settings changed during a dictation: unload once it ends, so the next one loads the new model.
@@ -274,6 +280,9 @@ impl Agent {
             pending: VecDeque::new(),
             pending_samples: 0,
             started_on_worker: false,
+            stale_presses: 0,
+            low_ram_fallback: false,
+            healed_at: None,
             stop_requested: false,
             trim_after_dictation: false,
             reload_pending: false,
@@ -459,6 +468,19 @@ impl Agent {
         if !(pressed && self.trigger.is_down()) {
             eprintln!("voicio: shortcut {} ({:?})", if pressed { "pressed" } else { "released" }, self.phase);
         }
+        // A press the kernel says is already over (a repeat delivered late, or a logical key GNOME still thinks is down) must not
+        // start a dictation: it used to restart one every few seconds and jam the engine in "Finishing".
+        if pressed && !self.trigger.is_down() && self.options.input_wav.is_none()
+            && (self.stale_presses > 0 || self.healed_at.is_some_and(|t| t.elapsed() < Duration::from_secs(10)))
+            && crate::modifiers::chord_down(&self.config.shortcut) == Some(false)
+        {
+            if self.stale_presses == 0 {
+                eprintln!("voicio: ignoring a shortcut press while its keys are up (stale key repeat)");
+            }
+            self.stale_presses += 1;
+            return;
+        }
+        self.stale_presses = 0;
         if pressed {
             let dictation = match self.phase {
                 Phase::Idle => Dictation::Idle,
@@ -483,6 +505,7 @@ impl Agent {
                 self.trigger.poll(now, down);
                 if was_down && !self.trigger.is_down() {
                     eprintln!("voicio: shortcut release was lost; key is up, releasing");
+                    self.healed_at = Some(now);
                 }
             }
         }
@@ -649,6 +672,7 @@ impl Agent {
             return Err("meeting notes are recording".into());
         }
         self.generation += 1;
+        self.choose_fit();
         let (binary, asr_dir, budget, language, cleanup) = self.worker_plan();
         let worker = Worker::spawn(&binary, &self.config.models_dir(), asr_dir, budget, &self.config.cpu_mode, language, cleanup, self.generation, self.tx.clone())
             .map_err(|e| e.to_string())?;
@@ -656,15 +680,46 @@ impl Agent {
         Ok(())
     }
 
+    /// Before loading a big model, look at the memory that is really free. A model that does not fit would be squeezed into swap
+    /// and make every dictation crawl until the stall watchdog killed it; the lighter English model loads at once instead. The
+    /// choice is made again on every start, so the big model returns as soon as there is room for it.
+    fn choose_fit(&mut self) {
+        const HEADROOM_MB: f64 = 700.0; // what the rest of the desktop needs while the model loads
+        let big = self.config.tier() == voicio_models::Tier::Quality || self.speech_pack().is_some();
+        let english_ok = matches!(self.config.language.as_str(), "auto" | "en" | "");
+        let light_ok = voicio_models::can_dictate_with(&self.config.models_dir(), voicio_models::Tier::Standard, None);
+        let was = self.low_ram_fallback;
+        self.low_ram_fallback = false;
+        if big && english_ok && light_ok {
+            let (need, avail) = (self.worker_plan_need_mb(), self.monitor.sample().available_mb);
+            if avail < need + HEADROOM_MB {
+                self.low_ram_fallback = true;
+                if !was {
+                    self.frontend.problem(NoticeKind::Warn, "Low memory: lighter model", &format!("Only {avail:.0} MB of memory is free, so Voicio uses its lighter English model for now. The larger one returns when there is room."));
+                }
+            }
+        }
+    }
+
+    /// Memory the planned speech model and clean-up model need together, in MB.
+    fn worker_plan_need_mb(&self) -> f64 {
+        let chosen = self.config.cleanup_model_entry();
+        let cleanup = if self.config.cleanup { chosen.ram_mb as f64 } else { 0.0 };
+        match self.speech_pack() {
+            Some(m) => m.ram_mb as f64 + cleanup + 150.0,
+            None => 750.0 + cleanup * 0.0 + 400.0, // the Quality tier measured about 1.1 GB (peak 1.3 GB) with its clean-up model
+        }
+    }
+
     /// How to start the model worker: binary, speech model folder, memory budget, language, cleanup model.
     fn worker_plan(&self) -> (std::path::PathBuf, &'static str, u32, &str, (&'static str, u32)) {
         let binary = worker::locate(self.config.worker_path.as_deref());
-        let tier = self.config.tier();
+        let tier = if self.low_ram_fallback { voicio_models::Tier::Standard } else { self.config.tier() };
         // The big model plus the cleanup model need more room than the 1 GB the small tiers keep to.
         // The 1 GB promise covers the whole app, so the worker gets what is left after the agent itself.
         let budget = if tier == voicio_models::Tier::Quality { 3000 } else { 1024u32.saturating_sub(crate::memory::own_rss_mb().0.ceil() as u32 + 24) };
         // An installed optional pack (e.g. Hindi) replaces the tier's English speech model.
-        let pack = self.speech_pack();
+        let pack = if self.low_ram_fallback { None } else { self.speech_pack() };
         // Choosing a bigger cleanup model is an explicit trade: the budget grows by what it needs beyond S1-mini.
         let chosen = self.config.cleanup_model_entry();
         let budget = if chosen.id == "s1-mini" { budget } else { budget + chosen.ram_mb.saturating_sub(420) };

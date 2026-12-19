@@ -1001,20 +1001,6 @@ class VoicioPill extends St.BoxLayout {
             cr.rectangle(0, bh - 4.5, bw, 4.5);
             cr.fill();
         }
-        // the activity track along the bottom edge while the text is tidied
-        if (this._work > 0.02) {
-            const tc = c.amber, head = ((this._reduced ? 0 : this._phase) * 0.9) % 1;
-            rgba(tc, 0.10 * this._work);
-            cr.rectangle(0, bh - 4.5, bw, 2);
-            cr.fill();
-            const g = new Cairo.LinearGradient((head - 0.16) * bw, 0, (head + 0.16) * bw, 0);
-            g.addColorStopRGBA(0, tc[0], tc[1], tc[2], 0);
-            g.addColorStopRGBA(0.5, tc[0], tc[1], tc[2], 0.75 * this._work);
-            g.addColorStopRGBA(1, tc[0], tc[1], tc[2], 0);
-            cr.setSource(g);
-            cr.rectangle(0, bh - 4.5, bw, 2);
-            cr.fill();
-        }
         cr.restore();
         // the 1 px inner stroke, about 8 % of the rim colour
         roundRect(cr, 0.5, 0.5, bw - 1, bh - 1, R - 0.5);

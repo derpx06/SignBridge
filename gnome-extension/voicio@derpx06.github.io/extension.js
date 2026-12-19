@@ -417,7 +417,7 @@ class VoicioPill extends St.BoxLayout {
             this.set_scale(0.88, 0.88);
         }
         this.ease({opacity: 255, scale_x: 1, scale_y: 1, duration: this._reduced ? 0 : 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => this.set_scale(1, 1)}); // at rest exactly 1: no resampling, no blur
+            onComplete: () => { this.set_scale(1, 1); this._syncBack(); }}); // at rest exactly 1: no resampling, no blur; the body actor ends fully opaque too
         // Tell the agent it is visible (it draws its own pill or a notification if this never arrives).
         if (this._ackTimer)
             GLib.source_remove(this._ackTimer);

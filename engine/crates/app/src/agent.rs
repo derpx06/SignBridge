@@ -1282,7 +1282,10 @@ impl Agent {
                 let secs = self.stats.samples as f64 / self.capture_rate.max(1) as f64;
                 // a cloud request (upload + up to 25 s of polling) gets its own minute on top
                 let cloud = if self.cloud_job.is_some() { 60.0 } else { 0.0 };
-                let limit = Duration::from_secs_f64(READY_TIMEOUT.as_secs_f64() + 2.0 * secs + cloud);
+                // A cold engine is still loading the models (550+ MB from disk; slow when memory is tight). Killing it
+                // mid-load only starts the load again, so a stuck pill never recovered: give a cold start room.
+                let cold = if self.model == "not loaded" && !self.cloud_only { 90.0 } else { 0.0 };
+                let limit = Duration::from_secs_f64(READY_TIMEOUT.as_secs_f64() + 2.0 * secs + cloud + cold);
                 if self.phase_since.elapsed() > limit {
                     self.frontend.problem(NoticeKind::Error, "Speech engine took too long", "The speech engine took too long; your text so far was kept.");
                     self.recover_from_stall();

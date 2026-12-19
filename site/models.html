@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voicio speech models: size, languages, memory, licence</title>
+<meta name="description" content="Every speech model Voicio can run on your own device, with download size, languages, memory needed, licence and the SHA-256 of each file.">
+<meta name="theme-color" content="#f3eee5">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2316130f'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f2541b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"></head><body>
+<header class="top"><div class="wrap in"><a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#16130f"/><circle cx="16" cy="16" r="6" fill="#f2541b"/></svg>Voicio</a>
+<nav aria-label="Main"><a href="./#how">How it works</a><a href="./#features">Features</a><a href="./#privacy">Privacy</a><a class="btn sm" href="./#download">Download</a></nav></div></header>
+<main class="wrap" style="padding-top:34px;padding-bottom:40px">
+<div class="eyebrow">Models</div><h1 style="font-size:clamp(36px,6vw,62px);margin-bottom:12px">Speech models</h1>
+<p class="lead">Everything Voicio can run on your own device, from 103 MB to about 1 GB. The Android app reads this same list (<a href="models.json">models.json</a>) and keeps a copy for offline use. Every file is verified against the SHA-256 shown below before it is used.</p>
+<div class="bar2" role="search"><input id="q" type="search" aria-label="Search" placeholder="Search name or language">
+<select id="f" aria-label="Family"><option value="">All families</option><option value="NemoTransducer">Parakeet (NVIDIA)</option><option value="Whisper">Whisper</option><option value="Moonshine">Moonshine</option></select>
+<select id="r" aria-label="My memory"><option value="0">Any memory</option><option value="3">My device has 3 GB</option><option value="4">4 GB</option><option value="6">6 GB</option><option value="8">8 GB or more</option></select>
+<select id="l" aria-label="Language"><option value="">Any language</option><option value="en">English only is fine</option><option value="multi">I need other languages</option></select>
+<select id="s" aria-label="Sort"><option value="size">Smallest first</option><option value="ram">Least memory first</option><option value="name">Name</option></select></div>
+<p id="pick" style="font-weight:600"></p><div class="models" id="list" aria-live="polite"></div><p id="meta" class="fine"></p>
+<div class="card" style="margin-top:34px"><h3>Which one should I pick?</h3><p><b>Not sure:</b> Parakeet 110M. It is the default: fast, light and accurate in English. <b>Best English accuracy:</b> Parakeet v2. <b>Other languages:</b> Parakeet v3 for 25 European languages, or Whisper for 99 including Hindi, Arabic, Chinese and Japanese. <b>Very small devices:</b> Whisper tiny.en or Moonshine tiny.</p></div>
+<div class="card" style="margin-top:14px"><h3>Using this list in your own tools</h3><p><a href="models.json">models.json</a> is plain JSON (schema 1): id, family, languages, memory, licence, and for every file its name, size, https URL and SHA-256. Verify each file's SHA-256 before loading it.</p></div>
+</main>
+<footer><div class="wrap cols"><div>Voicio · free software, GPL-3.0</div><div><a href="./">Home</a><a href="https://github.com/derpx06/SignBridge">Source</a></div></div></footer>
+<script>
+const FAM={NemoTransducer:["Parakeet","o"],Whisper:["Whisper",""],Moonshine:["Moonshine","g"]};
+let all=[],date="";const $=id=>document.getElementById(id);
+const mb=b=>Math.round(b/1e6),dl=m=>m.archiveSize||m.files.reduce((a,f)=>a+f.size,0);
+const gb=m=>m.ramMb>=2000?8:m.ramMb>=1000?6:m.ramMb>=600?4:3;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const multi=m=>!/^english$/i.test(m.languages);
+function draw(){const q=$("q").value.toLowerCase(),f=$("f").value,r=+$("r").value,lg=$("l").value,s=$("s").value;
+ const l=all.filter(m=>(!f||m.family===f)&&(!r||gb(m)<=r)&&(lg!=="multi"||multi(m))&&(m.name+" "+m.languages+" "+m.maker).toLowerCase().includes(q));
+ l.sort((a,b)=>s==="name"?a.name.localeCompare(b.name):s==="ram"?a.ramMb-b.ramMb:dl(a)-dl(b));
+ $("list").innerHTML=l.map(m=>{const [fn,fc]=FAM[m.family]||[m.family,""];return `<article class="card m"><span class="pill ${fc}">${fn}</span> <span class="pill l">${multi(m)?"Multilingual":"English"}</span><h3>${esc(m.name)}</h3><div class="by">by ${esc(m.maker)}</div><p style="margin:8px 0 0;color:var(--soft);font-size:15px">${esc(m.summary)}</p><dl><dt>Languages</dt><dd>${esc(m.languages)}</dd><dt>Download</dt><dd>${mb(dl(m))} MB</dd><dt>Memory</dt><dd>about ${(m.ramMb/1000).toFixed(1)} GB while working · devices with ${gb(m)} GB or more</dd><dt>Licence</dt><dd>${esc(m.license)}</dd></dl><details><summary>Files and checksums</summary>${m.files.map(x=>`<p class="f"><b>${esc(x.name)}</b> · ${mb(x.size)||"<1"} MB<br>sha256 ${x.sha256}</p>`).join("")}${m.archiveSha256?`<p class="f"><b>archive</b><br>sha256 ${m.archiveSha256}</p>`:""}</details></article>`}).join("")||"<p>No model matches. Try a larger memory size or clear the search.</p>";
+ $("meta").textContent=l.length+" of "+all.length+" models"+(date?" · list updated "+date:"");
+ const best=l.filter(m=>m.family==="NemoTransducer").sort((a,b)=>b.ramMb-a.ramMb)[0];$("pick").textContent=r&&best?"Best fit for "+r+" GB: "+best.name+".":"";}
+fetch("models.json").then(r=>r.json()).then(d=>{all=d.models;date=d.updated;draw()}).catch(()=>{$("meta").textContent="Could not load the list."});
+["q","f","r","l","s"].forEach(i=>$(i).addEventListener("input",draw));
+</script></body></html>

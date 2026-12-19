@@ -1,0 +1,521 @@
+{
+ "schema": 1,
+ "updated": "2026-12-19",
+ "models": [
+  {
+   "id": "parakeet-110m",
+   "name": "Parakeet 110M",
+   "maker": "NVIDIA",
+   "languages": "English",
+   "summary": "Best all-round: fast, light and accurate English speech recognition. Good on any phone.",
+   "family": "NemoTransducer",
+   "license": "CC-BY-4.0",
+   "ramMb": 310,
+   "files": [
+    {
+     "name": "encoder.int8.onnx",
+     "url": "",
+     "size": 131113202,
+     "sha256": "0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657"
+    },
+    {
+     "name": "decoder.int8.onnx",
+     "url": "",
+     "size": 3955863,
+     "sha256": "f7c331c5504c2e593c76ed22b728e3f554af6c4a383dde862e719ced08b1da19"
+    },
+    {
+     "name": "joiner.int8.onnx",
+     "url": "",
+     "size": 1411403,
+     "sha256": "bf7dff69e9f2cdbe9943d70da358f38b361c115ba0105bae7e908e0d6ec782f6"
+    },
+    {
+     "name": "tokens.txt",
+     "url": "",
+     "size": 9953,
+     "sha256": "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"
+    }
+   ],
+   "archiveUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2",
+   "archiveSha256": "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b",
+   "archiveSize": 108035095
+  },
+  {
+   "id": "parakeet-v3",
+   "name": "Parakeet v3",
+   "maker": "NVIDIA",
+   "languages": "25 European languages: English, German, French, Spanish, Italian, Polish…",
+   "summary": "Best multilingual: one model for English, German, French, Spanish, Italian, Dutch, Polish, Portuguese, Russian, Ukrainian and 15 more.",
+   "family": "NemoTransducer",
+   "license": "CC-BY-4.0",
+   "ramMb": 1500,
+   "files": [
+    {
+     "name": "encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/encoder.int8.onnx",
+     "size": 652282294,
+     "sha256": "1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479"
+    },
+    {
+     "name": "decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/decoder.int8.onnx",
+     "size": 11845274,
+     "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"
+    },
+    {
+     "name": "joiner.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/joiner.int8.onnx",
+     "size": 6355277,
+     "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"
+    },
+    {
+     "name": "tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/tokens.txt",
+     "size": 93939,
+     "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+    }
+   ]
+  },
+  {
+   "id": "whisper-tiny-en",
+   "name": "Whisper tiny.en",
+   "maker": "OpenAI",
+   "languages": "English",
+   "summary": "Fastest Whisper: the smallest English model. Fast, but clearly less accurate than Parakeet.",
+   "family": "Whisper",
+   "license": "Apache-2.0",
+   "ramMb": 285,
+   "files": [
+    {
+     "name": "tiny.en-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-encoder.int8.onnx",
+     "size": 12937772,
+     "sha256": "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6"
+    },
+    {
+     "name": "tiny.en-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-decoder.int8.onnx",
+     "size": 89853865,
+     "sha256": "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527"
+    },
+    {
+     "name": "tiny.en-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-tokens.txt",
+     "size": 835554,
+     "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    }
+   ],
+   "whisperPrefix": "tiny.en",
+   "whisperLanguage": "en"
+  },
+  {
+   "id": "whisper-base-en",
+   "name": "Whisper base.en",
+   "maker": "OpenAI",
+   "languages": "English",
+   "summary": "A small English-only Whisper. Better than tiny.en, light on memory.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 360,
+   "files": [
+    {
+     "name": "base.en-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/59eea950fc76df2453efb57e6c0fd334548e8ffe/base.en-encoder.int8.onnx",
+     "size": 29120534,
+     "sha256": "ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823"
+    },
+    {
+     "name": "base.en-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/59eea950fc76df2453efb57e6c0fd334548e8ffe/base.en-decoder.int8.onnx",
+     "size": 130669978,
+     "sha256": "f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41"
+    },
+    {
+     "name": "base.en-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en/resolve/59eea950fc76df2453efb57e6c0fd334548e8ffe/base.en-tokens.txt",
+     "size": 835554,
+     "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    }
+   ],
+   "whisperPrefix": "base.en",
+   "whisperLanguage": "en"
+  },
+  {
+   "id": "whisper-small-en",
+   "name": "Whisper small.en",
+   "maker": "OpenAI",
+   "languages": "English",
+   "summary": "Good English accuracy at a moderate size. A step up from Whisper base.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 1000,
+   "files": [
+    {
+     "name": "small.en-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/d9533f69affd85061aee349af7fea5cb2996dbbe/small.en-encoder.int8.onnx",
+     "size": 112442483,
+     "sha256": "8bdac288f369aa94ee2194059238c465ed82ea9d47ee8fa4a8c0a891873e462f"
+    },
+    {
+     "name": "small.en-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/d9533f69affd85061aee349af7fea5cb2996dbbe/small.en-decoder.int8.onnx",
+     "size": 262223042,
+     "sha256": "710ccf890e10f3faa15f51ec346081a2723c9f3adb6e4da81c6573a5a6f877fb"
+    },
+    {
+     "name": "small.en-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/d9533f69affd85061aee349af7fea5cb2996dbbe/small.en-tokens.txt",
+     "size": 835554,
+     "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    }
+   ],
+   "whisperPrefix": "small.en",
+   "whisperLanguage": "en"
+  },
+  {
+   "id": "whisper-distil-small-en",
+   "name": "Distil-Whisper small.en",
+   "maker": "Hugging Face",
+   "languages": "English",
+   "summary": "A faster, slimmer small English Whisper made by distillation.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 800,
+   "files": [
+    {
+     "name": "distil-small.en-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-small.en/resolve/0492324bca9e12a6fca0089bb846f2dd723b50d8/distil-small.en-encoder.int8.onnx",
+     "size": 102961431,
+     "sha256": "397a76d2308c2c1ec91a4ecc12f20fede69bb17be41a1cef050993520328beca"
+    },
+    {
+     "name": "distil-small.en-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-small.en/resolve/0492324bca9e12a6fca0089bb846f2dd723b50d8/distil-small.en-decoder.int8.onnx",
+     "size": 195079097,
+     "sha256": "3074092bca078786ecda9c9e88449f14e9ebde1d60be4d41de8cacda55e065e0"
+    },
+    {
+     "name": "distil-small.en-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-small.en/resolve/0492324bca9e12a6fca0089bb846f2dd723b50d8/distil-small.en-tokens.txt",
+     "size": 835554,
+     "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    }
+   ],
+   "whisperPrefix": "distil-small.en",
+   "whisperLanguage": "en"
+  },
+  {
+   "id": "whisper-base",
+   "name": "Whisper base",
+   "maker": "OpenAI",
+   "languages": "99 languages incl. Hindi, Arabic, Chinese, Japanese",
+   "summary": "A small multilingual model. Better than tiny, still well behind the dedicated models.",
+   "family": "Whisper",
+   "license": "Apache-2.0",
+   "ramMb": 360,
+   "files": [
+    {
+     "name": "base-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/bb53ee204431c90d314c1cc08d28d23e5b7927cc/base-encoder.int8.onnx",
+     "size": 29120534,
+     "sha256": "0b8fb1304b6109976038efff5ace81720e00386f3ff6b54ee8c75291ca0a1e11"
+    },
+    {
+     "name": "base-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/bb53ee204431c90d314c1cc08d28d23e5b7927cc/base-decoder.int8.onnx",
+     "size": 130672026,
+     "sha256": "9759d217388a01b3a4c7c15533201067b48ae819c4daafc8624e64b9409dc02d"
+    },
+    {
+     "name": "base-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/bb53ee204431c90d314c1cc08d28d23e5b7927cc/base-tokens.txt",
+     "size": 816730,
+     "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+    }
+   ],
+   "whisperPrefix": "base",
+   "whisperLanguage": ""
+  },
+  {
+   "id": "whisper-small",
+   "name": "Whisper small",
+   "maker": "OpenAI",
+   "languages": "99 languages incl. Hindi, Arabic, Chinese, Japanese",
+   "summary": "The widest language coverage, including Hindi. Less accurate than the dedicated models.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 1000,
+   "files": [
+    {
+     "name": "small-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309/small-encoder.int8.onnx",
+     "size": 112442483,
+     "sha256": "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9"
+    },
+    {
+     "name": "small-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309/small-decoder.int8.onnx",
+     "size": 262226114,
+     "sha256": "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee"
+    },
+    {
+     "name": "small-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309/small-tokens.txt",
+     "size": 816730,
+     "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+    }
+   ],
+   "whisperPrefix": "small",
+   "whisperLanguage": ""
+  },
+  {
+   "id": "moonshine-tiny-en",
+   "name": "Moonshine tiny",
+   "maker": "Useful Sensors",
+   "languages": "English",
+   "summary": "The smallest and fastest English model in the library.",
+   "family": "Moonshine",
+   "license": "MIT",
+   "ramMb": 200,
+   "files": [
+    {
+     "name": "preprocess.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/preprocess.onnx",
+     "size": 6800738,
+     "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e"
+    },
+    {
+     "name": "encode.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/encode.int8.onnx",
+     "size": 18249187,
+     "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb"
+    },
+    {
+     "name": "uncached_decode.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/uncached_decode.int8.onnx",
+     "size": 53216096,
+     "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41"
+    },
+    {
+     "name": "cached_decode.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/cached_decode.int8.onnx",
+     "size": 45264830,
+     "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6"
+    },
+    {
+     "name": "tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/tokens.txt",
+     "size": 436688,
+     "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"
+    }
+   ]
+  },
+  {
+   "id": "moonshine-base-en",
+   "name": "Moonshine base",
+   "maker": "Useful Sensors",
+   "languages": "English",
+   "summary": "Tiny, very fast English recognition built for edge devices.",
+   "family": "Moonshine",
+   "license": "MIT",
+   "ramMb": 300,
+   "files": [
+    {
+     "name": "preprocess.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/preprocess.onnx",
+     "size": 14077290,
+     "sha256": "ffa630d395c5ccf76f5d4954be5b882df76aaf6491519ec01fd82ea7a3819fb2"
+    },
+    {
+     "name": "encode.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/encode.int8.onnx",
+     "size": 50311494,
+     "sha256": "7e38770f776f2e5583a53b052936005df2ba5c833d7e09c2a5fd796b94bf73e2"
+    },
+    {
+     "name": "uncached_decode.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/uncached_decode.int8.onnx",
+     "size": 122120451,
+     "sha256": "c01f4b35093bcac20d352d23a75a539e772964579f9d024a90e5e6f09cae9987"
+    },
+    {
+     "name": "cached_decode.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/cached_decode.int8.onnx",
+     "size": 99983837,
+     "sha256": "2db74e51cedf64a8b1be3c8192e0bb5e4923af0e90bd9e87f8e8771873f8ea03"
+    },
+    {
+     "name": "tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/tokens.txt",
+     "size": 436688,
+     "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"
+    }
+   ]
+  },
+  {
+   "id": "parakeet-v2",
+   "name": "Parakeet v2",
+   "maker": "NVIDIA",
+   "languages": "English",
+   "summary": "The most accurate English model here. Same size as Parakeet v3, English only.",
+   "family": "NemoTransducer",
+   "license": "CC-BY-4.0",
+   "ramMb": 1500,
+   "files": [
+    {
+     "name": "decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/decoder.int8.onnx",
+     "size": 7257753,
+     "sha256": "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"
+    },
+    {
+     "name": "encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx",
+     "size": 652282309,
+     "sha256": "92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b"
+    },
+    {
+     "name": "joiner.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/joiner.int8.onnx",
+     "size": 1739080,
+     "sha256": "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"
+    },
+    {
+     "name": "tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/tokens.txt",
+     "size": 9384,
+     "sha256": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"
+    }
+   ]
+  },
+  {
+   "id": "whisper-distil-medium-en",
+   "name": "Distil-Whisper medium.en",
+   "maker": "Hugging Face",
+   "languages": "English",
+   "summary": "Near medium-size English accuracy, but about twice as fast as Whisper medium.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 1500,
+   "files": [
+    {
+     "name": "distil-medium.en-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-medium.en/resolve/7cefcb28aa6bcb1f6946066b5fad5fea7098c99e/distil-medium.en-decoder.int8.onnx",
+     "size": 244743630,
+     "sha256": "d2b315f45ee321ef6f21eb08c8c24d0855d8933fbaaa3301219bf5f710ad7df2"
+    },
+    {
+     "name": "distil-medium.en-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-medium.en/resolve/7cefcb28aa6bcb1f6946066b5fad5fea7098c99e/distil-medium.en-encoder.int8.onnx",
+     "size": 327915521,
+     "sha256": "8d80f145ebcfb1a34f6bf3d27be0f298eed4305531c8a31cf6b5d8eff266a384"
+    },
+    {
+     "name": "distil-medium.en-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-medium.en/resolve/7cefcb28aa6bcb1f6946066b5fad5fea7098c99e/distil-medium.en-tokens.txt",
+     "size": 835554,
+     "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    }
+   ],
+   "whisperPrefix": "distil-medium.en",
+   "whisperLanguage": "en"
+  },
+  {
+   "id": "whisper-medium-en",
+   "name": "Whisper medium.en",
+   "maker": "OpenAI",
+   "languages": "English",
+   "summary": "Very accurate English Whisper. Big and slower; for tablets and flagship phones.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 2400,
+   "files": [
+    {
+     "name": "medium.en-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium.en/resolve/251ab4521f354490e8f2c206fbd0b7f3f6b0a7ec/medium.en-decoder.int8.onnx",
+     "size": 571055161,
+     "sha256": "7303be339ed4e51f4ffb7ae84f3803b10cf8e67e1dcf8a98cb4d843f0dea0141"
+    },
+    {
+     "name": "medium.en-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium.en/resolve/251ab4521f354490e8f2c206fbd0b7f3f6b0a7ec/medium.en-encoder.int8.onnx",
+     "size": 374196283,
+     "sha256": "5a8e3a36619e0b67db9320eef3152db59d4b440f5ce0212d2c162a61b750bf80"
+    },
+    {
+     "name": "medium.en-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium.en/resolve/251ab4521f354490e8f2c206fbd0b7f3f6b0a7ec/medium.en-tokens.txt",
+     "size": 835554,
+     "sha256": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"
+    }
+   ],
+   "whisperPrefix": "medium.en",
+   "whisperLanguage": "en"
+  },
+  {
+   "id": "whisper-medium",
+   "name": "Whisper medium",
+   "maker": "OpenAI",
+   "languages": "99 languages incl. Hindi, Arabic, Chinese, Japanese",
+   "summary": "High-accuracy multilingual Whisper. Big and slower; detects the language by itself.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 2400,
+   "files": [
+    {
+     "name": "medium-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-decoder.int8.onnx",
+     "size": 571059257,
+     "sha256": "595d00a338a365a7bfa0ca7f296cabc639583bef770ab6130df90f49a6412747"
+    },
+    {
+     "name": "medium-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-encoder.int8.onnx",
+     "size": 374196283,
+     "sha256": "1c54582b4d829de0089f6cb63bbbdb3bf7555398bacaf855fbecf1a84dfd193e"
+    },
+    {
+     "name": "medium-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-tokens.txt",
+     "size": 816730,
+     "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+    }
+   ],
+   "whisperPrefix": "medium",
+   "whisperLanguage": ""
+  },
+  {
+   "id": "whisper-turbo",
+   "name": "Whisper turbo",
+   "maker": "OpenAI",
+   "languages": "99 languages incl. Hindi, Arabic, Chinese, Japanese",
+   "summary": "Whisper large-v3 speed-tuned: near-best multilingual accuracy, much faster than large.",
+   "family": "Whisper",
+   "license": "MIT",
+   "ramMb": 2600,
+   "files": [
+    {
+     "name": "turbo-decoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff/turbo-decoder.int8.onnx",
+     "size": 361080764,
+     "sha256": "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547"
+    },
+    {
+     "name": "turbo-encoder.int8.onnx",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff/turbo-encoder.int8.onnx",
+     "size": 674716297,
+     "sha256": "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b"
+    },
+    {
+     "name": "turbo-tokens.txt",
+     "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff/turbo-tokens.txt",
+     "size": 816730,
+     "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+    }
+   ],
+   "whisperPrefix": "turbo",
+   "whisperLanguage": ""
+  }
+ ]
+}

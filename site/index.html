@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voicio: free, open-source dictation that runs on your device</title>
+<meta name="description" content="Hold a key, speak, let go: cleaned-up text is typed into any app. Speech recognition and clean-up run on your own device. Free and open source. Linux, Android, Chrome.">
+<meta property="og:title" content="Voicio: say it, it's typed"><meta property="og:description" content="Free, open-source dictation. Your voice is processed on your own device.">
+<meta name="theme-color" content="#f3eee5">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2316130f'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f2541b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"></head><body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="hc" viewBox="0 0 32 32"><g><polygon class="hx" points="16,12 19,13.8 19,17.4 16,19.2 13,17.4 13,13.8" style="fill:#f2541b"/><polygon class="hx" points="16,5 19,6.8 19,10.4 16,12.2 13,10.4 13,6.8"/><polygon class="hx" points="22,8.5 25,10.3 25,13.9 22,15.7 19,13.9 19,10.3"/><polygon class="hx" points="22,15.5 25,17.3 25,20.9 22,22.7 19,20.9 19,17.3"/><polygon class="hx" points="16,19 19,20.8 19,24.4 16,26.2 13,24.4 13,20.8"/><polygon class="hx" points="10,15.5 13,17.3 13,20.9 10,22.7 7,20.9 7,17.3"/><polygon class="hx" points="10,8.5 13,10.3 13,13.9 10,15.7 7,13.9 7,10.3"/></g></symbol></defs></svg>
+<header class="top"><div class="wrap in"><a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#16130f"/><use href="#hc" class="hx" style="fill:#e9dcc3"/></svg>Voicio</a>
+<nav aria-label="Main"><a href="#how">How it works</a><a href="#features">Features</a><a href="#accuracy">Accuracy</a><a href="models.html">Models</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a class="btn sm" href="#download">Download</a></nav></div></header>
+<main id="main">
+<div class="wrap"><div class="hero"><div>
+<div class="eyebrow">Free · open source · on-device</div>
+<h1>Say it.<br><em>It's typed.</em></h1>
+<p class="lead">Hold a key, speak, let go. Voicio types clean, punctuated text into any app, and the speech recognition runs on your own device. No account, no subscription, no audio uploaded.</p>
+<div class="btns"><a class="btn o" href="#download">Download for free</a><a class="btn alt" href="#how">See how it works</a></div>
+<div class="fine">Linux · Android · Chrome &nbsp;|&nbsp; Windows and macOS: in progress &nbsp;|&nbsp; GPL-3.0</div></div>
+<div class="demo" aria-label="Animated example of dictating"><div class="field" id="field" aria-live="polite"><span class="ph">Click here, then hold <span class="key">Alt</span> + <span class="key">Super</span> + <span class="key">Space</span> and talk…</span></div>
+<div class="cap" id="cap"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#hc"/></svg><span id="capt">Ready</span></div><div class="hint" id="hint">Hold to talk, let go to type</div></div></div></div>
+
+<section id="how"><div class="wrap"><div class="eyebrow">How it works</div><h2>Three moves. No window to switch to.</h2><div class="steps" style="margin-top:22px">
+<div class="card"><h3>Hold</h3><p>Hold your shortcut, or the floating bubble on Android, in any text field. A small capsule shows it is listening and lights up with your voice.</p></div>
+<div class="card"><h3>Speak</h3><p>Talk naturally, with the ums and the false starts. Words appear in the capsule while you speak. Everything is recognised on your device.</p></div>
+<div class="card"><h3>Let go</h3><p>A small on-device model tidies punctuation, casing and phrasing, then Voicio types the result into the field. Ctrl+Z undoes it.</p></div></div></div></section>
+
+<section class="tint"><div class="wrap"><div class="eyebrow">What you say, what it types</div><h2>It writes what you meant.</h2>
+<p class="lead" style="margin-bottom:22px">Real examples from Voicio's own test set, shown as the raw speech recognition and the cleaned result.</p>
+<div class="tabs" role="tablist" id="tabs"></div><div class="ba" id="ba" aria-live="polite"></div></div></section>
+
+<section id="features"><div class="wrap"><div class="eyebrow">Features</div><h2>Everything you expect, none of the cloud.</h2><div class="grid" style="margin-top:22px">
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg></div><h3>Automatic clean-up</h3><p>Punctuation, casing, filler words and self-corrections ("Friday, no wait, Thursday" becomes "Thursday") handled by a small model running locally.</p></div>
+<div class="card"><div class="ico o"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></div><h3>Your writing style</h3><p>Casual to formal, prose or lists, general or email. Or just say it: "make it formal", "as a list", "email mode".</p></div>
+<div class="card"><div class="ico l"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg></div><h3>Personal dictionary</h3><p>Teach it names, jargon and the way you spell them. The longest match wins, so "Voicio" never becomes "voice you".</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.5 6 5.5"/></svg></div><h3>Meeting notes</h3><p>Listens to your microphone and, on desktop and Chrome, to the call. Saves text with times, no audio kept. On Android it keeps running with the screen off.</p></div>
+<div class="card"><div class="ico o"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3>Every field</h3><p>X11 keystrokes, Wayland typing, GNOME integration and a clipboard fallback on Linux; an accessibility bubble and a keyboard on Android; your pages in Chrome.</p></div>
+<div class="card"><div class="ico l"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div><h3 id="nm">Many models</h3><p>From a 103 MB model for any phone to large multilingual ones. Switch whenever you like, or <a href="models.html">browse them all</a>.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1018 0 9 9 0 00-18 0M12 7v5l3 2"/></svg></div><h3>History you control</h3><p>Optional text-only history with search, kept for the days you choose, or none at all. Encrypted on Android.</p></div>
+<div class="card"><div class="ico o"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M11 18h2"/></svg></div><h3>Phone and tablet, any way up</h3><p>Layouts adapt from a small phone to a tablet in landscape: side navigation, two-column pages, a floating or docked keyboard.</p></div>
+<div class="card"><div class="ico l"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div><h3>Checked downloads</h3><p>Every model file is verified against a fixed SHA-256 before it is used. A bad or half-finished download never loads.</p></div></div></div></section>
+
+<section id="accuracy" class="dark"><div class="wrap"><div class="eyebrow">Accuracy and speed</div><h2>Measured, with the method published.</h2>
+<p class="lead" style="margin-bottom:26px">Word error rate on 100 LibriSpeech clips and on speech mixed with real recorded noise (DEMAND corpus), on a laptop CPU with no GPU. Lower is better. 0 dB means the noise is as loud as the voice.</p>
+<div class="bars" id="bars"></div>
+<p class="fine" style="margin-top:20px;color:#b9b09c">Measured 2026-12-18 on an Intel Core i5-13500H with 2 decode threads, speech recognition only (no clean-up model). Lite = Parakeet 110M (English); Quality = Parakeet 0.6B v3. Decoding runs at 0.03 to 0.1 times real time. Reproduce it with <code>engine/scripts/asr-bench.sh</code>; full table and notes in <a href="https://github.com/derpx06/SignBridge/blob/main/docs/benchmarks.md" style="color:#f3eee5">docs/benchmarks.md</a>. We do not publish comparisons with other apps we have not measured the same way.</p></div></section>
+
+<section id="privacy"><div class="wrap"><div class="eyebrow">Privacy</div><h2>Exactly what leaves your device.</h2>
+<p class="lead" style="margin-bottom:22px">By default, nothing you say does. Here is every case where the network is used, in plain words.</p>
+<div class="tw"><table><thead><tr><th>What</th><th>Leaves the device?</th><th>Details</th></tr></thead><tbody>
+<tr><td>Dictation and clean-up</td><td class="y">No</td><td>Recognition and clean-up both run locally. With cloud off, dictation never opens a connection.</td></tr>
+<tr><td>Meeting notes, history, dictionary</td><td class="y">No</td><td>Text only, stored on your device. Audio is never saved.</td></tr>
+<tr><td>Downloading a model</td><td class="s">Yes, when you start it</td><td>File requests to Hugging Face or GitHub, with no personal data. Each file is checked against a fixed SHA-256.</td></tr>
+<tr><td>The model list (Android)</td><td class="s">Yes, optional</td><td>One small file from this website, at most once a day on Wi-Fi, so new models appear. Nothing about you is sent. A switch in Models turns it off, and the app works from its built-in list.</td></tr>
+<tr><td>Cloud speech providers</td><td class="s">Only if you turn one on</td><td>Off by default, bring your own key, per-provider consent. Your audio then goes to the provider you chose, under their policy.</td></tr>
+<tr><td>Accounts, analytics, ads, telemetry</td><td class="y">None</td><td>There are none.</td></tr></tbody></table></div>
+<p class="fine" style="margin-top:14px">Read the full <a href="https://github.com/derpx06/SignBridge/blob/main/PRIVACY.md">privacy policy</a>.</p></div></section>
+
+<section class="tint" id="platforms"><div class="wrap"><div class="eyebrow">Platforms</div><h2>What works today, honestly.</h2><div class="tw" style="margin-top:22px"><table><thead><tr><th>Platform</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Linux desktop</td><td class="y">Available</td><td>X11 and Wayland, with a GNOME Shell extension that draws the capsule and types. Hold-to-talk shortcut, tray, settings, meeting notes.</td></tr>
+<tr><td>Android</td><td class="y">Available</td><td>Floating bubble and Voicio keyboard, Android 10 and up, 64-bit ARM. Phones and tablets. Meeting notes without speaker labels.</td></tr>
+<tr><td>Chrome</td><td class="y">Available</td><td>Dictate into web pages; meeting notes from a tab through tab capture.</td></tr>
+<tr><td>Windows, macOS</td><td class="s">In progress</td><td>The agent is built from the same code and checked for these systems, but signed installers are not ready, so there is no download yet.</td></tr>
+<tr><td>iOS, Firefox</td><td class="n">Not yet</td><td>Planned, not started.</td></tr></tbody></table></div></div></section>
+
+<section><div class="wrap"><div class="eyebrow">Hardware</div><h2>Pick the model that fits the machine.</h2><div class="grid" style="margin-top:22px">
+<div class="card"><span class="pill g">Lite</span><h3 style="margin-top:10px">About 350 MB</h3><p>Parakeet 110M with rule-based clean-up. Fastest. Runs on any phone and any laptop.</p></div>
+<div class="card"><span class="pill g">Standard</span><h3 style="margin-top:10px">About 750 MB</h3><p>Parakeet 110M with the on-device clean-up model. The default balance.</p></div>
+<div class="card"><span class="pill o">Quality</span><h3 style="margin-top:10px">About 1.1 GB and up</h3><p>Larger, multilingual models for laptops, tablets and phones with 6 GB of memory or more. Slower, more accurate in noise.</p></div></div>
+<p style="margin-top:20px"><a class="btn alt" href="models.html">Compare all models</a></p></div></section>
+
+<section class="dark" id="open"><div class="wrap"><div class="eyebrow">Open source</div><h2>Audit it. Build it. Change it.</h2><p class="lead">Voicio is free software under the GPL-3.0. The desktop agent, the Android app and the extensions are one repository, with the benchmark scripts and the test suites that guard the clean-up behaviour.</p>
+<div class="btns"><a class="btn o" href="https://github.com/derpx06/SignBridge">View the source</a><a class="btn alt" style="color:#f3eee5;border-color:#f3eee5" href="https://github.com/derpx06/SignBridge/blob/main/RELEASING.md">How releases are built</a></div></div></section>
+
+<section id="download"><div class="wrap"><div class="eyebrow">Download</div><h2>Get Voicio.</h2><div class="grid two" style="margin-top:22px">
+<div class="card"><span class="pill">Linux</span><h3 style="margin-top:10px">Desktop</h3><p>Download the tarball from the releases page, then:</p><pre>tar xf voicio-*-linux-*.tar.gz
+cd voicio-*/ &amp;&amp; ./install.sh</pre><p class="fine">The installer fetches the checksum-pinned models. <code>--no-models</code> skips them; <code>--uninstall</code> removes it.</p></div>
+<div class="card"><span class="pill">Android</span><h3 style="margin-top:10px">Phone and tablet</h3><p>Install the APK from the releases page, allow the accessibility service for the bubble, and download a model inside the app.</p></div>
+<div class="card"><span class="pill">Chrome</span><h3 style="margin-top:10px">Extension</h3><p>Load the extension zip from the releases page in <code>chrome://extensions</code> with developer mode on.</p></div></div>
+<div class="btns"><a class="btn o" href="https://github.com/derpx06/SignBridge/releases">Open the releases page</a></div></div></section>
+
+<section class="tint" id="faq"><div class="wrap"><div class="eyebrow">Questions</div><h2>The skeptic's FAQ.</h2><div style="margin-top:22px;max-width:820px">
+<details><summary>Does it really work offline?</summary><p>Yes. After a model is downloaded, dictation and clean-up need no network at all. You can also import model files you already have, so a download is never required.</p></details>
+<details><summary>Is it free? What is the catch?</summary><p>It is free and open source under the GPL-3.0, with no account and no paid tier. The optional cloud speech providers use your own API key and are billed by those providers, not by us.</p></details>
+<details><summary>How accurate is it?</summary><p>On clean read speech the English model makes about 2.4 errors per 100 words and the larger model about 2.0; the numbers above include noisy rooms and the method. Real dictation differs from read speech, so treat the figures as a guide and try it on your own voice.</p></details>
+<details><summary>Does clean-up send my text anywhere?</summary><p>No. The clean-up model runs locally. For non-English speech models it falls back to rule-based tidying, and Voicio says so.</p></details>
+<details><summary>Which languages work?</summary><p>English is the default. Parakeet v3 covers 25 European languages. Whisper models cover 99 languages including Hindi, Arabic, Chinese and Japanese. The smart clean-up is English only.</p></details>
+<details><summary>What hardware do I need?</summary><p>Any 64-bit machine with 4 GB of memory runs the Lite and Standard modes; the largest models want 6 to 8 GB. No GPU is used or needed.</p></details>
+<details><summary>When are Windows and macOS coming?</summary><p>The code is shared and builds for both, but signed installers need certificates we do not have yet. We would rather say so than ship unsigned installers that scare you.</p></details>
+<details><summary>Can I trust your claims?</summary><p>Check them. The benchmark script, the model list with every checksum, and the source are public.</p></details>
+</div></div></section></main>
+<footer><div class="wrap cols"><div>Voicio · free software, GPL-3.0</div><div><a href="models.html">Models</a><a href="models.json">models.json</a><a href="https://github.com/derpx06/SignBridge/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/derpx06/SignBridge">Source</a></div></div></footer>
+<script>
+const $=id=>document.getElementById(id),still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const EX=[
+ {n:"Self-correction",raw:"i need to send the report by friday no wait make that thursday",out:"I need to send the report by Thursday."},
+ {n:"Punctuation",raw:"hello can you hear me",out:"Hello, can you hear me?"},
+ {n:"Already right",raw:"The new design looks great, but the buttons feel too small.",out:"The new design looks great, but the buttons feel too small."}];
+const tabs=$("tabs");EX.forEach((e,i)=>{const b=document.createElement("button");b.textContent=e.n;b.role="tab";b.onclick=()=>show(i);tabs.append(b)});
+function show(i){[...tabs.children].forEach((b,j)=>b.setAttribute("aria-selected",i===j));$("ba").innerHTML=`<div class="said"><small>Raw recognition</small><p>${EX[i].raw}</p></div><div class="typed"><small>Typed</small><p>${EX[i].out}</p></div>`}show(0);
+/* hero demo */
+const cap=$("cap"),capt=$("capt"),field=$("field"),hint=$("hint");let k=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function loop(){const e=EX[k++%2];
+ cap.className="cap listen";capt.textContent="Listening…";hint.textContent="Holding the key";field.innerHTML="";
+ const w=e.raw.split(" ");let said="";for(const x of w){said+=(said?" ":"")+x;capt.textContent=said.length>34?"…"+said.slice(-34):said;await sleep(190)}
+ cap.className="cap work";capt.textContent="Tidying…";hint.textContent="Key released";await sleep(1100);
+ cap.className="cap ok";capt.textContent="Typed · "+e.out.split(" ").length+" words · Ctrl+Z to undo";hint.textContent="Typed into the field";
+ field.innerHTML="";for(const c of e.out){field.append(c);await sleep(22)}field.insertAdjacentHTML("beforeend",'<span class="caret"></span>');
+ await sleep(3200);loop()}
+if(still){const e=EX[0];cap.className="cap ok";capt.textContent="Typed · "+e.out.split(" ").length+" words";field.textContent=e.out}else loop();
+/* bars */
+const B=[["Clean speech",2.37,1.97],["Café, 10 dB",2.52,1.92],["Café, 5 dB",4.44,2.52],["Station, 0 dB",6.71,5.16],["Café, 0 dB",13.79,9.35]];
+$("bars").innerHTML=B.map(([n,a,b])=>`<div><div class="bar"><em>${n} · Lite</em><span><i style="width:${a/14*100}%"></i></span><b>${a}%</b></div><div class="bar"><em>${n} · Quality</em><span><i class="b" style="width:${b/14*100}%;background:#f3eee5"></i></span><b>${b}%</b></div></div>`).join("");
+fetch("models.json").then(r=>r.json()).then(d=>{$("nm").textContent=d.models.length+" speech models"}).catch(()=>{});
+</script></body></html>

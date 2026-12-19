@@ -26,7 +26,8 @@ class AsrModel(
 
 object AsrCatalog {
     const val DEFAULT = "parakeet-110m"
-    val all: List<AsrModel> = listOf(
+    /** The list built into the app: always works, with or without a network. */
+    val bundled: List<AsrModel> = listOf(
         AsrModel(
         "parakeet-110m", "Parakeet 110M", "NVIDIA", "English", "Best all-round: fast, light and accurate English speech recognition. Good on any phone.", Family.NemoTransducer,
         "CC-BY-4.0", 310,
@@ -130,7 +131,62 @@ object AsrCatalog {
             AsrFile("tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/tokens.txt", 436688L, "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea"),
         ),
         ),
+        AsrModel(
+        "parakeet-v2", "Parakeet v2", "NVIDIA", "English", "The most accurate English model here. Same size as Parakeet v3, English only.", Family.NemoTransducer,
+        "CC-BY-4.0", 1500,
+        listOf(
+            AsrFile("decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/decoder.int8.onnx", 7257753L, "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
+            AsrFile("encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx", 652282309L, "92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b"),
+            AsrFile("joiner.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/joiner.int8.onnx", 1739080L, "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
+            AsrFile("tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/tokens.txt", 9384L, "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+        ),
+        ),
+        AsrModel(
+        "whisper-distil-medium-en", "Distil-Whisper medium.en", "Hugging Face", "English", "Near medium-size English accuracy, but about twice as fast as Whisper medium.", Family.Whisper,
+        "MIT", 1500,
+        listOf(
+            AsrFile("distil-medium.en-decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-medium.en/resolve/7cefcb28aa6bcb1f6946066b5fad5fea7098c99e/distil-medium.en-decoder.int8.onnx", 244743630L, "d2b315f45ee321ef6f21eb08c8c24d0855d8933fbaaa3301219bf5f710ad7df2"),
+            AsrFile("distil-medium.en-encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-medium.en/resolve/7cefcb28aa6bcb1f6946066b5fad5fea7098c99e/distil-medium.en-encoder.int8.onnx", 327915521L, "8d80f145ebcfb1a34f6bf3d27be0f298eed4305531c8a31cf6b5d8eff266a384"),
+            AsrFile("distil-medium.en-tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-distil-medium.en/resolve/7cefcb28aa6bcb1f6946066b5fad5fea7098c99e/distil-medium.en-tokens.txt", 835554L, "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"),
+        ),
+        whisperPrefix = "distil-medium.en", whisperLanguage = "en",
+        ),
+        AsrModel(
+        "whisper-medium-en", "Whisper medium.en", "OpenAI", "English", "Very accurate English Whisper. Big and slower; for tablets and flagship phones.", Family.Whisper,
+        "MIT", 2400,
+        listOf(
+            AsrFile("medium.en-decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium.en/resolve/251ab4521f354490e8f2c206fbd0b7f3f6b0a7ec/medium.en-decoder.int8.onnx", 571055161L, "7303be339ed4e51f4ffb7ae84f3803b10cf8e67e1dcf8a98cb4d843f0dea0141"),
+            AsrFile("medium.en-encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium.en/resolve/251ab4521f354490e8f2c206fbd0b7f3f6b0a7ec/medium.en-encoder.int8.onnx", 374196283L, "5a8e3a36619e0b67db9320eef3152db59d4b440f5ce0212d2c162a61b750bf80"),
+            AsrFile("medium.en-tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium.en/resolve/251ab4521f354490e8f2c206fbd0b7f3f6b0a7ec/medium.en-tokens.txt", 835554L, "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930"),
+        ),
+        whisperPrefix = "medium.en", whisperLanguage = "en",
+        ),
+        AsrModel(
+        "whisper-medium", "Whisper medium", "OpenAI", "99 languages incl. Hindi, Arabic, Chinese, Japanese", "High-accuracy multilingual Whisper. Big and slower; detects the language by itself.", Family.Whisper,
+        "MIT", 2400,
+        listOf(
+            AsrFile("medium-decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-decoder.int8.onnx", 571059257L, "595d00a338a365a7bfa0ca7f296cabc639583bef770ab6130df90f49a6412747"),
+            AsrFile("medium-encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-encoder.int8.onnx", 374196283L, "1c54582b4d829de0089f6cb63bbbdb3bf7555398bacaf855fbecf1a84dfd193e"),
+            AsrFile("medium-tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-medium/resolve/8c31d28503847560985df21f90e14f0c736e075e/medium-tokens.txt", 816730L, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+        ),
+        whisperPrefix = "medium", whisperLanguage = "",
+        ),
+        AsrModel(
+        "whisper-turbo", "Whisper turbo", "OpenAI", "99 languages incl. Hindi, Arabic, Chinese, Japanese", "Whisper large-v3 speed-tuned: near-best multilingual accuracy, much faster than large.", Family.Whisper,
+        "MIT", 2600,
+        listOf(
+            AsrFile("turbo-decoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff/turbo-decoder.int8.onnx", 361080764L, "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547"),
+            AsrFile("turbo-encoder.int8.onnx", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff/turbo-encoder.int8.onnx", 674716297L, "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b"),
+            AsrFile("turbo-tokens.txt", "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo/resolve/2ca6ff69fc878651b770880507669577ac41c2ff/turbo-tokens.txt", 816730L, "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+        ),
+        whisperPrefix = "turbo", whisperLanguage = "",
+        ),
     )
+
+    /** Models the website's list added since this app was built (see [CatalogSync]); never replaces a built-in entry. */
+    @Volatile var extra: List<AsrModel> = emptyList()
+
+    val all: List<AsrModel> get() = bundled + extra.filter { e -> bundled.none { it.id == e.id } }
 
     fun byId(id: String): AsrModel? = all.firstOrNull { it.id == id }
 }

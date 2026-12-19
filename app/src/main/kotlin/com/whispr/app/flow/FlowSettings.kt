@@ -60,6 +60,16 @@ class FlowSettings(context: Context) {
         get() = prefs.getBoolean("ai_polish", false)
         set(value) = prefs.edit().putBoolean("ai_polish", value).apply()
 
+    /** Fetch the website's model list now and then (just that one small file, nothing about you) and keep a copy for offline use. */
+    var catalogSync: Boolean
+        get() = prefs.getBoolean("catalog_sync", true)
+        set(value) = prefs.edit().putBoolean("catalog_sync", value).apply()
+
+    /** When the model list was last fetched successfully (epoch ms; 0 = never). */
+    var catalogFetchedAt: Long
+        get() = prefs.getLong("catalog_fetched_at", 0L)
+        set(value) = prefs.edit().putLong("catalog_fetched_at", value).apply()
+
     /** The on-device speech model in use (an [AsrCatalog] id). */
     var asrModel: String
         get() = prefs.getString("asr_model", AsrCatalog.DEFAULT).orEmpty().ifBlank { AsrCatalog.DEFAULT }

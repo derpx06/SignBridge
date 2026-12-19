@@ -100,6 +100,68 @@ object ModelDownloader {
         }
     }
 
+    /**
+     * Installs a model from files the user already has (picked in the system file picker), with no download. Files are matched by
+     * name, each one is checked against the catalogue's size and SHA-256, and nothing is installed unless every file the model needs
+     * is there. A voice-detector file (silero_vad.onnx) may be included too; without one, the detector is fetched if it is missing.
+     */
+    fun importFiles(context: Context, model: AsrModel, uris: List<android.net.Uri>) {
+        if (running) return
+        current = model.id
+        val app = context.applicationContext
+        cancelled = false
+        error = null
+        progress = 0f
+        phase = Phase.Unpacking
+        job = scope.launch {
+            val work = File(ModelStore.root(app).also { it.mkdirs() }, ".download")
+            val staged = File(work, "${model.id}-import")
+            try {
+                staged.deleteRecursively(); staged.mkdirs()
+                val wanted = model.files.associateBy { it.name }
+                val have = HashSet<String>()
+                var vadFile: File? = null
+                for ((i, uri) in uris.withIndex()) {
+                    val name = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: continue
+                    val spec = wanted[name]
+                    val isVad = name == "silero_vad.onnx"
+                    if (spec == null && !isVad) continue
+                    val out = File(staged, name)
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    app.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { copyHashing(input, it, digest) { } } }
+                        ?: throw DownloadException("Could not read $name.")
+                    val sum = digest.digest().hex()
+                    if (isVad) {
+                        if (sum != VAD_SHA256) { out.delete(); throw DownloadException("silero_vad.onnx is not the expected file.") }
+                        vadFile = out
+                    } else {
+                        if (out.length() != spec!!.size || sum != spec.sha256) { out.delete(); throw DownloadException("$name is not the right file for ${model.name} (it does not match the checksum).") }
+                        have += name
+                    }
+                    progress = (i + 1f) / uris.size
+                }
+                val missing = model.files.map { it.name }.filter { it !in have }
+                if (missing.isNotEmpty()) throw DownloadException("Missing for ${model.name}: ${missing.joinToString(", ")}. Pick all of its files together.")
+                val haveVad = ModelStore.vad(app).let { it.isFile && it.length() > 100_000L }
+                if (!haveVad && vadFile == null) { phase = Phase.Downloading; fetch(VAD_URL, File(work, "silero_vad.onnx").also { vadFile = it }, VAD_SHA256) { } }
+                EngineHolder.close()
+                val target = ModelStore.dir(app, model)
+                target.deleteRecursively(); target.parentFile?.mkdirs()
+                val vadSrc = vadFile
+                if (vadSrc != null) vadSrc.renameTo(File(staged.parentFile, "vad.tmp")) // keep it out of the model folder
+                if (!staged.renameTo(target)) throw DownloadException("Could not install the model. Free some storage and try again.")
+                if (vadSrc != null && !haveVad) File(staged.parentFile, "vad.tmp").renameTo(ModelStore.vad(app))
+                work.deleteRecursively()
+                progress = 1f
+                phase = Phase.Done
+            } catch (e: Exception) {
+                staged.deleteRecursively()
+                error = friendly(e); phase = Phase.Failed
+            }
+        }
+    }
+
     /** Stops the running download but keeps the partial file, so the next [start] resumes. */
     fun cancel() { cancelled = true }
 

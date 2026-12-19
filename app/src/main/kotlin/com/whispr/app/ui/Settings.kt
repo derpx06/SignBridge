@@ -68,6 +68,7 @@ import com.whispr.app.edit.SmartEditInstaller
 import com.whispr.app.edit.SmartEditModel
 import com.whispr.app.flow.FlowSettings
 import com.whispr.app.flow.AsrCatalog
+import com.whispr.app.flow.CatalogSync
 import com.whispr.app.flow.AsrModel
 import com.whispr.app.flow.Family
 import com.whispr.app.flow.ModelDownloader
@@ -302,6 +303,10 @@ internal fun ModelsScreen(settings: FlowSettings, onBack: () -> Unit, onOpen: (S
         if (phase == ModelDownloader.Phase.Done) { settings.asrModel = ModelDownloader.current; ModelDownloader.reset(); refresh++ }
         else if (phase == ModelDownloader.Phase.Failed) error = ModelDownloader.error
     }
+    var sync by remember { mutableStateOf(settings.catalogSync) }
+    var listTick by remember { mutableIntStateOf(0) }
+    // Pick up models added to the website's list (at most once a day, on an unmetered connection, and only if allowed).
+    LaunchedEffect(Unit) { if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CatalogSync.refresh(context) }) listTick++ }
     SubScreen("Models", null, onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SPEECH TO TEXT · ON THIS PHONE", style = T.Overline, color = C.Muted, modifier = Modifier.padding(horizontal = S.XS))
@@ -318,6 +323,15 @@ internal fun ModelsScreen(settings: FlowSettings, onBack: () -> Unit, onOpen: (S
                     onAction = { when { have && !on -> { settings.asrModel = m.id; refresh++ }; !have && !busy -> error = startModelDownload(context, m) } },
                     onClick = { onOpen("model:${m.id}") },
                 )
+            }
+            val fetched = if (listTick >= 0) settings.catalogFetchedAt else 0L
+            CardBox {
+                SwitchRow(
+                    "Keep the model list up to date",
+                    "Fetches one small file from the Voicio website (on Wi-Fi, at most daily) so new models show up here. Nothing about you is sent." +
+                        if (fetched > 0) " Last updated ${android.text.format.DateUtils.getRelativeTimeSpanString(fetched, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)}." else "",
+                    sync,
+                ) { sync = it; settings.catalogSync = it }
             }
             Text("CLEAN-UP · ON THIS PHONE", style = T.Overline, color = C.Muted, modifier = Modifier.padding(start = S.XS, end = S.XS, top = S.S))
             ModelRow(
@@ -383,6 +397,10 @@ internal fun ModelScreen(model: AsrModel, settings: FlowSettings, onBack: () -> 
         else if (phase == ModelDownloader.Phase.Failed) error = ModelDownloader.error
     }
     val shown by animateFloatAsState(ModelDownloader.progress, Motion.quick(), label = "model")
+    // Offline use: install from the model's files if you already have them (other phone, computer, a shared folder). Nothing is downloaded.
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) ModelDownloader.importFiles(context, model, uris)
+    }
 
     SubScreen(model.name, "Runs on this phone, works offline", onBack) {
         Column(
@@ -404,6 +422,7 @@ internal fun ModelScreen(model: AsrModel, settings: FlowSettings, onBack: () -> 
                 Part("Download", "${model.downloadMb} MB, once")
                 Part("On this phone", "${model.installedMb} MB · about ${"%.1f".format(model.ramMb / 1000f)} GB memory while it works")
                 Part("Best on", "phones with ${model.needsGbRam} GB of memory or more")
+                Part("Files", model.files.joinToString(", ") { it.name })
             }
             AnimatedContent(inUse to have, label = "ready") { (use, h) -> if (use) Chip("Ready · in use", C.Ink, Color.White) else if (h) Chip("Downloaded", C.Card, C.Ink) else Chip("Not downloaded", C.Card, C.Ink) }
             if (busy) {
@@ -422,7 +441,10 @@ internal fun ModelScreen(model: AsrModel, settings: FlowSettings, onBack: () -> 
                     if (!inUse) PrimaryButton("Use this model", { settings.asrModel = model.id; refresh++ })
                     GhostButton(stringResource(R.string.set_delete_model), { confirm = true }, color = C.Coral)
                 }
-                else -> PrimaryButton(if (error != null) "Try again" else "Download ${model.downloadMb} MB", { error = startModelDownload(context, model) })
+                else -> {
+                    PrimaryButton(if (error != null) "Try again" else "Download ${model.downloadMb} MB", { error = startModelDownload(context, model) })
+                    GhostButton("Import files you already have", { error = null; picker.launch(arrayOf("*/*")) })
+                }
             }
             Text(
                 "Frees its memory after 5 idle minutes. Each file is checked against a fixed checksum before it is used.",
